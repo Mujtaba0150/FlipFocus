@@ -1,0 +1,92 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "dev.focusdown.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "dev.focusdown.app"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        // Local-only key so `installRelease` works out of the box on any dev machine.
+        // AGP will not even create an `installRelease` task for an unsigned release
+        // build type, so this is what makes that task exist at all.
+        // This is NOT the key you ship a real release with — swap it for a proper
+        // keystore (kept out of version control) before publishing anywhere.
+        create("localRelease") {
+            storeFile = file("keystore/local-release.keystore")
+            storePassword = "focusdown-local"
+            keyAlias = "focusdownLocal"
+            keyPassword = "focusdown-local"
+        }
+    }
+
+    buildTypes {
+        debug {
+            // Default debug signing config + debuggable flag are supplied by AGP already.
+        }
+        release {
+            signingConfig = signingConfigs.getByName("localRelease")
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+
+    buildFeatures {
+        compose = true
+    }
+
+    sourceSets["main"].kotlin.srcDirs("src/main/kotlin")
+    sourceSets["test"].kotlin.srcDirs("src/test/kotlin")
+}
+
+dependencies {
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+    // Compose BOM pins every androidx.compose.* artifact below to compatible versions —
+    // bump this one line instead of each dependency individually.
+    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-graphics")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-service:2.8.7")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
+}
+
+// `installDebug` and `installRelease` already exist thanks to the signingConfig above —
+// this just bundles both into one command for convenience.
+tasks.register("installAllVariants") {
+    group = "install"
+    description = "Builds and installs both the debug and release APKs on every adb-connected device."
+    dependsOn("installDebug", "installRelease")
+}

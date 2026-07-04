@@ -1,0 +1,228 @@
+package dev.focusdown.app.domain.engine
+
+import dev.focusdown.app.domain.model.OrientationState
+import dev.focusdown.app.domain.model.SessionCategory
+import dev.focusdown.app.domain.model.SessionConfig
+import dev.focusdown.app.domain.model.SessionResult
+import dev.focusdown.app.domain.model.TimerPhase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * Drives one focus session end-to-end: count-up against orientation, pickup grace
+ * periods, overtime, and freehand (no-target) runs.
+ *
+ * Session rules:
+ *  - **Starting up**: right after [start], if the phone isn't already face down, the session
+ *    waits in [TimerPhase.WaitingToStart] for up to [startupGracePeriodSeconds] for it to be
+ *    flipped over. This is *not* a pickup — nothing has begun yet, so nothing is lost if it
+ *    expires; the session just quietly returns to idle.
+ *  - **Preset/custom** ([SessionConfig.targetSeconds] set): counts up while face down.
+ *    Picking the phone up before the target is reached starts a [gracePeriodSeconds]
+ *    countdown; if it expires while still face up, the session ends in [TimerPhase.Failed]
+ *    and nothing is logged. Returning face down in time resumes from the exact same
+ *    [TimerPhase.Running.elapsedSeconds].
+ *  - **Reaching the target**: with [SessionConfig.overtimeEnabled] `false`, the session
+ *    completes immediately and is logged. With it `true`, counting continues past the
+ *    target — `canFail` becomes `false` from that point on — and a pickup grace expiry now
+ *    *ends and logs* the session instead of failing it.
+ *  - **Freehand** ([SessionConfig.targetSeconds] `== null`): behaves like the overtime phase
+ *    from the very start — `canFail` is always `false`, so any grace expiry ends and logs.
+ *  - **Manual controls**: [giveUp] abandons the session with nothing logged (meaningful
+ *    while `canFail` is true); [endSession] ends and logs immediately with whatever time
+ *    has accumulated (meaningful once `canFail` is false).
+ *
+ * [SessionResult.focusedSeconds] only ever counts face-down ticks — a pickup caught
+ * mid-tick doesn't get credited for that partial second, and grace-period seconds are
+ * never counted at all.
+ *
+ * Zero Android dependencies — just needs a [Flow] of [OrientationState] — so it's
+ * fully testable on the plain JVM.
+ */
+class FocusTimerEngine(
+    private val scope: CoroutineScope,
+    orientationFlow: Flow<OrientationState>,
+    private val tickIntervalMillis: Long = 1_000L,
+    private val gracePeriodSeconds: Int = 15,
+    private val startupGracePeriodSeconds: Int = 15,
+    private val nowMillis: () -> Long = System::currentTimeMillis,
+) {
+    private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
+    val phase: StateFlow<TimerPhase> = mutablePhase.asStateFlow()
+
+    private val orientationState: StateFlow<OrientationState> = orientationFlow.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = OrientationState.FACE_UP,
+    )
+
+    private var runJob: Job? = null
+
+    // Snapshot of the in-progress run. Kept as fields (not locals inside the run loop) so
+    // that endSession()/giveUp(), called from outside the run loop's own coroutine, can
+    // read the latest values.
+    private var elapsedSeconds = 0L
+    private var pickupCount = 0
+    private var sessionStartedAtMillis = 0L
+    private var activeConfig: SessionConfig? = null
+    private var activeCategory: SessionCategory? = null
+
+    /** Starts a new session, cancelling any run already in progress. */
+    fun start(config: SessionConfig, category: SessionCategory) {
+        require(config.targetSeconds == null || config.targetSeconds > 0) {
+            "targetSeconds must be positive, or null for freehand"
+        }
+        runJob?.cancel()
+        elapsedSeconds = 0L
+        pickupCount = 0
+        sessionStartedAtMillis = nowMillis()
+        activeConfig = config
+        activeCategory = category
+        runJob = scope.launch { runLoop(config, category) }
+    }
+
+    /** Abandons the current session — nothing gets logged. Only meaningful while `canFail` is true. */
+    fun giveUp() {
+        runJob?.cancel()
+        clearActiveRun()
+        mutablePhase.value = TimerPhase.Idle
+    }
+
+    /** Ends the current session right now and logs whatever time has accumulated. */
+    fun endSession() {
+        val config = activeConfig ?: return
+        val category = activeCategory ?: return
+        runJob?.cancel()
+        emitCompleted(config.targetSeconds, category)
+    }
+
+    private fun clearActiveRun() {
+        activeConfig = null
+        activeCategory = null
+    }
+
+    private fun canFail(targetSeconds: Long?): Boolean =
+        targetSeconds != null && elapsedSeconds < targetSeconds
+
+    private suspend fun runLoop(config: SessionConfig, category: SessionCategory) {
+        val targetSeconds = config.targetSeconds
+
+        if (orientationState.value != OrientationState.FACE_DOWN) {
+            val flippedInTime = runStartupGracePeriod()
+            if (!flippedInTime) {
+                // Never actually started — nothing to fail or log, just quietly stand down.
+                clearActiveRun()
+                mutablePhase.value = TimerPhase.Idle
+                return
+            }
+        }
+
+        while (true) {
+            val canFail = canFail(targetSeconds)
+
+            if (orientationState.value == OrientationState.FACE_DOWN) {
+                mutablePhase.value = TimerPhase.Running(elapsedSeconds, targetSeconds, canFail)
+
+                // Race the tick against a pickup so a flip mid-second registers instantly.
+                val flippedMidTick = awaitOrientationChange(OrientationState.FACE_UP, tickIntervalMillis)
+                if (!flippedMidTick) {
+                    elapsedSeconds += 1
+
+                    val justReachedTarget = targetSeconds != null && elapsedSeconds >= targetSeconds
+                    if (justReachedTarget && !config.overtimeEnabled) {
+                        emitCompleted(targetSeconds, category)
+                        return
+                    }
+                }
+                // If it did flip mid-tick, the partial second isn't credited; the next
+                // iteration drops straight into the grace period below.
+            } else {
+                pickupCount += 1
+                val recovered = runGracePeriod(elapsedSeconds, targetSeconds, canFail)
+                if (!recovered) {
+                    if (canFail) {
+                        mutablePhase.value = TimerPhase.Failed(elapsedSeconds, targetSeconds)
+                    } else {
+                        emitCompleted(targetSeconds, category)
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    /**
+     * Counts down [startupGracePeriodSeconds] right after [start] while waiting for the
+     * phone to be flipped face down for the first time. Not a pickup — [pickupCount] is
+     * untouched here.
+     *
+     * @return `true` the moment the phone goes face down, `false` if the countdown reaches
+     *   zero while it's still face up.
+     */
+    private suspend fun runStartupGracePeriod(): Boolean {
+        var secondsLeft = startupGracePeriodSeconds
+
+        while (secondsLeft > 0) {
+            mutablePhase.value = TimerPhase.WaitingToStart(secondsLeft)
+
+            val flippedMidTick = awaitOrientationChange(OrientationState.FACE_DOWN, tickIntervalMillis)
+            if (flippedMidTick) return true
+            secondsLeft -= 1
+        }
+
+        return orientationState.value == OrientationState.FACE_DOWN
+    }
+
+    /**
+     * Counts down [gracePeriodSeconds] while the phone is face up.
+     *
+     * @return `true` the moment the phone is flipped back face down (caller resumes the
+     *   run), `false` if the countdown reaches zero while still face up.
+     */
+    private suspend fun runGracePeriod(elapsedSeconds: Long, targetSeconds: Long?, canFail: Boolean): Boolean {
+        var secondsLeft = gracePeriodSeconds
+
+        while (secondsLeft > 0) {
+            mutablePhase.value = TimerPhase.GracePeriod(elapsedSeconds, targetSeconds, secondsLeft, canFail)
+
+            val recoveredMidTick = awaitOrientationChange(OrientationState.FACE_DOWN, tickIntervalMillis)
+            if (recoveredMidTick) return true
+            secondsLeft -= 1
+        }
+
+        return orientationState.value == OrientationState.FACE_DOWN
+    }
+
+    /**
+     * Suspends until [orientationState] reaches [target], or returns `false` after
+     * [withinMillis] if it never does. Checking the *current* value first means an
+     * already-matching state resolves instantly instead of waiting for a fresh emission.
+     */
+    private suspend fun awaitOrientationChange(target: OrientationState, withinMillis: Long): Boolean {
+        if (orientationState.value == target) return true
+        val matched = withTimeoutOrNull(withinMillis) {
+            orientationState.first { it == target }
+        }
+        return matched != null
+    }
+
+    private fun emitCompleted(targetSeconds: Long?, category: SessionCategory) {
+        val result = SessionResult(
+            startedAtEpochMillis = sessionStartedAtMillis,
+            focusedSeconds = elapsedSeconds,
+            pickupCount = pickupCount,
+            category = category,
+        )
+        clearActiveRun()
+        mutablePhase.value = TimerPhase.Completed(result)
+    }
+}

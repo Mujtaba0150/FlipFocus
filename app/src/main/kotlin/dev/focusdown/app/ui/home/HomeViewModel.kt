@@ -1,0 +1,192 @@
+package dev.focusdown.app.ui.home
+
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.ServiceConnection
+import android.os.IBinder
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.focusdown.app.data.dnd.DoNotDisturbController
+import dev.focusdown.app.domain.model.DefaultCategories
+import dev.focusdown.app.domain.model.SessionCategory
+import dev.focusdown.app.domain.model.SessionConfig
+import dev.focusdown.app.domain.model.TimerPhase
+import dev.focusdown.app.service.FocusForegroundService
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Binds to [FocusForegroundService] and mirrors its state, rather than owning a
+ * [dev.focusdown.app.domain.engine.FocusTimerEngine] directly. The engine has to live in
+ * the service — not here — because this ViewModel dies with the Activity, and the whole
+ * point of a focus session is that it keeps running after the screen locks or the app is
+ * backgrounded.
+ *
+ * The bind happens immediately (so the Home screen can show live state whenever a session
+ * is already in progress, e.g. after a process restart), but starting a *new* session also
+ * explicitly starts the service in the foreground first — that's what lets it outlive this
+ * ViewModel being cleared, not the binding itself.
+ */
+class HomeViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val dndController = DoNotDisturbController(application)
+
+    private var serviceBinder: FocusForegroundService.LocalBinder? = null
+    private var phaseCollectionJob: Job? = null
+
+    private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
+    val phase: StateFlow<TimerPhase> = mutablePhase.asStateFlow()
+
+    private val serviceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+            val localBinder = binder as? FocusForegroundService.LocalBinder ?: return
+            serviceBinder = localBinder
+            phaseCollectionJob?.cancel()
+            phaseCollectionJob = viewModelScope.launch {
+                localBinder.service.engine.phase.collect { mutablePhase.value = it }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            serviceBinder = null
+            phaseCollectionJob?.cancel()
+        }
+    }
+
+    private val mutableOvertimeEnabled = MutableStateFlow(false)
+    val overtimeEnabled: StateFlow<Boolean> = mutableOvertimeEnabled.asStateFlow()
+
+    private val mutableDndEnabled = MutableStateFlow(false)
+    val dndEnabled: StateFlow<Boolean> = mutableDndEnabled.asStateFlow()
+
+    private val mutableSelectedCategory = MutableStateFlow(DefaultCategories.FOCUS)
+    val selectedCategory: StateFlow<SessionCategory> = mutableSelectedCategory.asStateFlow()
+
+    private val mutableCategories = MutableStateFlow(DefaultCategories.all)
+    val categories: StateFlow<List<SessionCategory>> = mutableCategories.asStateFlow()
+
+    private val mutablePresetMinutes = MutableStateFlow(listOf(15, 25, 30, 45, 60))
+    val presetMinutes: StateFlow<List<Int>> = mutablePresetMinutes.asStateFlow()
+
+    init {
+        val context = getApplication<Application>()
+        context.bindService(serviceIntent(context), serviceConnection, Context.BIND_AUTO_CREATE)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        phaseCollectionJob?.cancel()
+        getApplication<Application>().unbindService(serviceConnection)
+    }
+
+    fun selectCategory(category: SessionCategory) {
+        mutableSelectedCategory.value = category
+    }
+
+    /** Adds a user-defined category (e.g. "Reading") so it shows up as a chip going forward. */
+    fun addCategory(label: String) {
+        val trimmed = label.trim()
+        if (trimmed.isEmpty()) return
+        val category = SessionCategory(id = "custom_${System.nanoTime()}", label = trimmed)
+        mutableCategories.value = mutableCategories.value + category
+        mutableSelectedCategory.value = category
+    }
+
+    /** Adds a duration (in minutes) to the quick-pick presets, deduplicated and kept sorted. */
+    fun addPresetMinutes(minutes: Int) {
+        if (minutes <= 0) return
+        val current = mutablePresetMinutes.value
+        if (minutes in current) return
+        mutablePresetMinutes.value = (current + minutes).sorted()
+    }
+
+    fun setOvertimeEnabled(enabled: Boolean) {
+        mutableOvertimeEnabled.value = enabled
+    }
+
+    fun setDndEnabled(enabled: Boolean) {
+        mutableDndEnabled.value = enabled
+    }
+
+    /** Whether the person has granted this app the special "Notification policy access" DND needs. */
+    fun hasDndAccess(): Boolean = dndController.hasAccess()
+
+    /** Intent for the system settings screen where that access is granted. */
+    fun dndAccessSettingsIntent(): Intent = dndController.accessSettingsIntent()
+
+    fun startPreset(minutes: Int) = startWithTarget(minutes * SECONDS_PER_MINUTE)
+
+    fun startCustom(minutes: Int) = startWithTarget(minutes * SECONDS_PER_MINUTE)
+
+    fun startFreehand() {
+        startService(
+            config = SessionConfig(targetSeconds = null, overtimeEnabled = false, dndEnabled = dndEnabled.value),
+        )
+    }
+
+    private fun startWithTarget(targetSeconds: Long) {
+        startService(
+            config = SessionConfig(
+                targetSeconds = targetSeconds,
+                overtimeEnabled = overtimeEnabled.value,
+                dndEnabled = dndEnabled.value,
+            ),
+        )
+    }
+
+    /**
+     * Starts the service in the foreground first (so the run isn't tied to this ViewModel's
+     * lifetime), then tells it to begin — using the binder if it's already connected, or a
+     * one-shot connection if the bind from [init] hasn't completed yet.
+     */
+    private fun startService(config: SessionConfig) {
+        val context = getApplication<Application>()
+        ContextCompat.startForegroundService(context, serviceIntent(context))
+
+        val category = selectedCategory.value
+        val binder = serviceBinder
+        if (binder != null) {
+            binder.service.start(config, category)
+        } else {
+            context.bindService(
+                serviceIntent(context),
+                object : ServiceConnection {
+                    override fun onServiceConnected(name: ComponentName?, ibinder: IBinder?) {
+                        (ibinder as? FocusForegroundService.LocalBinder)?.service?.start(config, category)
+                        context.unbindService(this)
+                    }
+
+                    override fun onServiceDisconnected(name: ComponentName?) = Unit
+                },
+                Context.BIND_AUTO_CREATE,
+            )
+        }
+    }
+
+    /** Abandons an in-progress session — nothing gets logged. */
+    fun giveUp() {
+        serviceBinder?.service?.giveUp()
+    }
+
+    /** Ends an in-progress (overtime/freehand) session now and logs the accumulated time. */
+    fun endSession() {
+        serviceBinder?.service?.endSession()
+    }
+
+    /** Called from the Failed/Completed result screen's "Done" button to return to setup. */
+    fun dismissResult() {
+        serviceBinder?.service?.giveUp()
+    }
+
+    private fun serviceIntent(context: Context) = Intent(context, FocusForegroundService::class.java)
+
+    private companion object {
+        const val SECONDS_PER_MINUTE = 60L
+    }
+}

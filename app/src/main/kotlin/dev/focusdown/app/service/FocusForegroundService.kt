@@ -13,6 +13,8 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dev.focusdown.app.MainActivity
 import dev.focusdown.app.data.dnd.DoNotDisturbController
+import dev.focusdown.app.data.local.AppDatabase
+import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.sensor.OrientationSensorSource
 import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.SessionCategory
@@ -41,6 +43,7 @@ class FocusForegroundService : LifecycleService() {
 
     private val orientationSource by lazy { OrientationSensorSource(this) }
     private val dndController by lazy { DoNotDisturbController(this) }
+    private val repository by lazy { SessionRepository(AppDatabase.getInstance(this)) }
 
     val engine: FocusTimerEngine by lazy {
         FocusTimerEngine(scope = lifecycleScope, orientationFlow = orientationSource.observe())
@@ -80,13 +83,20 @@ class FocusForegroundService : LifecycleService() {
                 stopSelf()
             }
 
-            is TimerPhase.Failed, is TimerPhase.Completed -> {
+            is TimerPhase.Failed -> {
                 if (dndEnabledForSession) dndController.restore()
-                // Drop the persistent notification — nothing left to count — but stay alive
-                // (not foreground) until the result screen is dismissed. That dismissal calls
-                // giveUp(), landing back in the Idle branch above, which is what actually
-                // stops the service.
                 stopForeground(STOP_FOREGROUND_REMOVE)
+                // Deliberately not recorded: a failed run is defined as "not logged" —
+                // see FocusTimerEngine's docs on canFail.
+            }
+
+            is TimerPhase.Completed -> {
+                if (dndEnabledForSession) dndController.restore()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                lifecycleScope.launch { repository.recordSession(phase.result) }
+                // Stays alive (but not foreground) until the result screen is dismissed —
+                // that dismissal calls giveUp(), landing in the Idle branch above, which is
+                // what actually stops the service.
             }
 
             else -> {

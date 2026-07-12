@@ -10,6 +10,8 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.focusdown.app.data.dnd.DoNotDisturbController
+import dev.focusdown.app.data.local.AppDatabase
+import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionConfig
@@ -17,8 +19,10 @@ import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.service.FocusForegroundService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -32,10 +36,14 @@ import kotlinx.coroutines.launch
  * is already in progress, e.g. after a process restart), but starting a *new* session also
  * explicitly starts the service in the foreground first — that's what lets it outlive this
  * ViewModel being cleared, not the binding itself.
+ *
+ * [categories] and [presetMinutes] are backed by Room via [SessionRepository] — they
+ * survive process death and app restarts, unlike the earlier in-memory-only version.
  */
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dndController = DoNotDisturbController(application)
+    private val repository = SessionRepository(AppDatabase.getInstance(application))
 
     private var serviceBinder: FocusForegroundService.LocalBinder? = null
     private var phaseCollectionJob: Job? = null
@@ -68,13 +76,20 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val mutableSelectedCategory = MutableStateFlow(DefaultCategories.FOCUS)
     val selectedCategory: StateFlow<SessionCategory> = mutableSelectedCategory.asStateFlow()
 
-    private val mutableCategories = MutableStateFlow(DefaultCategories.all)
-    val categories: StateFlow<List<SessionCategory>> = mutableCategories.asStateFlow()
+    val categories: StateFlow<List<SessionCategory>> = repository.categories.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = DefaultCategories.all,
+    )
 
-    private val mutablePresetMinutes = MutableStateFlow(listOf(15, 25, 30, 45, 60))
-    val presetMinutes: StateFlow<List<Int>> = mutablePresetMinutes.asStateFlow()
+    val presetMinutes: StateFlow<List<Int>> = repository.presetMinutes.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = DEFAULT_PRESET_MINUTES,
+    )
 
     init {
+        viewModelScope.launch { repository.ensureSeeded() }
         val context = getApplication<Application>()
         context.bindService(serviceIntent(context), serviceConnection, Context.BIND_AUTO_CREATE)
     }
@@ -89,21 +104,19 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         mutableSelectedCategory.value = category
     }
 
-    /** Adds a user-defined category (e.g. "Reading") so it shows up as a chip going forward. */
+    /** Adds a user-defined category (e.g. "Reading") and selects it immediately. */
     fun addCategory(label: String) {
         val trimmed = label.trim()
         if (trimmed.isEmpty()) return
-        val category = SessionCategory(id = "custom_${System.nanoTime()}", label = trimmed)
-        mutableCategories.value = mutableCategories.value + category
-        mutableSelectedCategory.value = category
+        viewModelScope.launch {
+            mutableSelectedCategory.value = repository.addCategory(trimmed)
+        }
     }
 
-    /** Adds a duration (in minutes) to the quick-pick presets, deduplicated and kept sorted. */
+    /** Adds a duration (in minutes) to the quick-pick presets. */
     fun addPresetMinutes(minutes: Int) {
         if (minutes <= 0) return
-        val current = mutablePresetMinutes.value
-        if (minutes in current) return
-        mutablePresetMinutes.value = (current + minutes).sorted()
+        viewModelScope.launch { repository.addPreset(minutes) }
     }
 
     fun setOvertimeEnabled(enabled: Boolean) {
@@ -188,5 +201,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val SECONDS_PER_MINUTE = 60L
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+        val DEFAULT_PRESET_MINUTES = listOf(15, 25, 30, 45, 60)
     }
 }

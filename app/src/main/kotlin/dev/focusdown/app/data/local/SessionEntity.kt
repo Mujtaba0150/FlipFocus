@@ -1,0 +1,31 @@
+package dev.focusdown.app.data.local
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+/**
+ * A persisted [dev.focusdown.app.domain.model.SessionResult]. `categoryId` is nullable with
+ * `SET_NULL` on delete so that removing a category in the future doesn't take past session
+ * history down with it — the session just becomes uncategorized.
+ */
+@Entity(
+    tableName = "sessions",
+    foreignKeys = [
+        ForeignKey(
+            entity = CategoryEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["categoryId"],
+            onDelete = ForeignKey.SET_NULL,
+        ),
+    ],
+    indices = [Index("categoryId")],
+)
+data class SessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val startedAtEpochMillis: Long,
+    val focusedSeconds: Long,
+    val pickupCount: Int,
+    val categoryId: String?,
+)

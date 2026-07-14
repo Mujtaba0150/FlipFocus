@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [CategoryEntity::class, PresetEntity::class, SessionEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -29,7 +29,14 @@ abstract class AppDatabase : RoomDatabase() {
                     context.applicationContext,
                     AppDatabase::class.java,
                     "facedown.db",
-                ).build().also { instance = it }
+                )
+                    // Pre-release: no shipped installs to preserve data for yet, so a schema
+                    // bump just recreates the DB instead of needing a real Migration written
+                    // for it. Replace this with real migrations once there's a release to
+                    // support upgrading from.
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { instance = it }
             }
     }
 }

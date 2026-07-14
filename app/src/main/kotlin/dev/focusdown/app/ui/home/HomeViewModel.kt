@@ -197,6 +197,16 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         serviceBinder?.service?.giveUp()
     }
 
+    /** Re-categorizes the session just shown in the completion dialog. */
+    fun updateCompletedSessionCategory(category: SessionCategory) {
+        viewModelScope.launch { repository.updateLatestSessionCategory(category) }
+    }
+
+    /** Saves optional notes against the session just shown in the completion dialog. */
+    fun updateCompletedSessionNotes(notes: String) {
+        viewModelScope.launch { repository.updateLatestSessionNotes(notes) }
+    }
+
     private fun serviceIntent(context: Context) = Intent(context, FocusForegroundService::class.java)
 
     private companion object {

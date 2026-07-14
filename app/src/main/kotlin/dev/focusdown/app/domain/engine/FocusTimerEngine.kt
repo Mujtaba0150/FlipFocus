@@ -33,13 +33,17 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    [TimerPhase.Running.elapsedSeconds].
  *  - **Reaching the target**: with [SessionConfig.overtimeEnabled] `false`, the session
  *    completes immediately and is logged. With it `true`, counting continues past the
- *    target — `canFail` becomes `false` from that point on — and a pickup grace expiry now
- *    *ends and logs* the session instead of failing it.
+ *    target — `canFail` becomes `false` from that point on.
  *  - **Freehand** ([SessionConfig.targetSeconds] `== null`): behaves like the overtime phase
- *    from the very start — `canFail` is always `false`, so any grace expiry ends and logs.
+ *    from the very start — `canFail` is always `false`.
+ *  - **Pickups once `canFail` is false** (overtime past the target, or anywhere in freehand):
+ *    there's no grace period at all — the instant the phone is picked up, the session ends
+ *    and logs whatever time has accumulated. This is deliberately different from the
+ *    pre-target case: once there's no way to "fail" anymore, there's nothing to wait out a
+ *    countdown for either.
  *  - **Manual controls**: [giveUp] abandons the session with nothing logged (meaningful
  *    while `canFail` is true); [endSession] ends and logs immediately with whatever time
- *    has accumulated (meaningful once `canFail` is false).
+ *    has accumulated (meaningful once `canFail` is false, as a way to stop before any pickup).
  *
  * [SessionResult.focusedSeconds] only ever counts face-down ticks — a pickup caught
  * mid-tick doesn't get credited for that partial second, and grace-period seconds are
@@ -52,8 +56,8 @@ class FocusTimerEngine(
     private val scope: CoroutineScope,
     orientationFlow: Flow<OrientationState>,
     private val tickIntervalMillis: Long = 1_000L,
-    private val gracePeriodSeconds: Int = 15,
-    private val startupGracePeriodSeconds: Int = 15,
+    private val gracePeriodSeconds: Int = 10,
+    private val startupGracePeriodSeconds: Int = 5,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
@@ -147,13 +151,17 @@ class FocusTimerEngine(
                 // iteration drops straight into the grace period below.
             } else {
                 pickupCount += 1
-                val recovered = runGracePeriod(elapsedSeconds, targetSeconds, canFail)
+
+                if (!canFail) {
+                    // Overtime past the target, or freehand: no grace period — a pickup ends
+                    // the session right now with whatever time has accumulated.
+                    emitCompleted(targetSeconds, category)
+                    return
+                }
+
+                val recovered = runGracePeriod(elapsedSeconds, targetSeconds)
                 if (!recovered) {
-                    if (canFail) {
-                        mutablePhase.value = TimerPhase.Failed(elapsedSeconds, targetSeconds)
-                    } else {
-                        emitCompleted(targetSeconds, category)
-                    }
+                    mutablePhase.value = TimerPhase.Failed(elapsedSeconds, targetSeconds)
                     return
                 }
             }
@@ -183,16 +191,18 @@ class FocusTimerEngine(
     }
 
     /**
-     * Counts down [gracePeriodSeconds] while the phone is face up.
+     * Counts down [gracePeriodSeconds] while the phone is face up. Only ever called while
+     * `canFail` is true (see [runLoop]) — once it's false a pickup ends the session directly,
+     * so [TimerPhase.GracePeriod.canFail] is always `true` for every state this emits.
      *
      * @return `true` the moment the phone is flipped back face down (caller resumes the
      *   run), `false` if the countdown reaches zero while still face up.
      */
-    private suspend fun runGracePeriod(elapsedSeconds: Long, targetSeconds: Long?, canFail: Boolean): Boolean {
+    private suspend fun runGracePeriod(elapsedSeconds: Long, targetSeconds: Long?): Boolean {
         var secondsLeft = gracePeriodSeconds
 
         while (secondsLeft > 0) {
-            mutablePhase.value = TimerPhase.GracePeriod(elapsedSeconds, targetSeconds, secondsLeft, canFail)
+            mutablePhase.value = TimerPhase.GracePeriod(elapsedSeconds, targetSeconds, secondsLeft, canFail = true)
 
             val recoveredMidTick = awaitOrientationChange(OrientationState.FACE_DOWN, tickIntervalMillis)
             if (recoveredMidTick) return true

@@ -96,15 +96,15 @@ class FocusTimerEngineTest {
     }
 
     @Test
-    fun `overtime grace period expiring ends and logs the session instead of failing it`() = runTest {
+    fun `overtime pickup ends the session immediately with no grace period`() = runTest {
         val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
-        val engine = newEngine(orientation, gracePeriodSeconds = 3)
+        val engine = newEngine(orientation)
 
         engine.start(SessionConfig(targetSeconds = 2, overtimeEnabled = true, dndEnabled = false), testCategory)
         advanceTimeBy(2_500) // now in overtime, canFail = false
 
         orientation.value = OrientationState.FACE_UP
-        advanceTimeBy(4_000) // 3s grace fully expires, still face up
+        advanceTimeBy(200) // no grace period to wait out — this should already be done
 
         val phase = engine.phase.value
         assertTrue(phase is TimerPhase.Completed)
@@ -114,9 +114,9 @@ class FocusTimerEngineTest {
     }
 
     @Test
-    fun `freehand mode behaves like overtime from the start and logs on grace expiry`() = runTest {
+    fun `freehand pickup ends the session immediately with no grace period`() = runTest {
         val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
-        val engine = newEngine(orientation, gracePeriodSeconds = 3)
+        val engine = newEngine(orientation)
 
         engine.start(SessionConfig(targetSeconds = null, overtimeEnabled = false, dndEnabled = false), testCategory)
         advanceTimeBy(2_500)
@@ -124,7 +124,7 @@ class FocusTimerEngineTest {
         assertEquals(TimerPhase.Running(2, null, canFail = false), engine.phase.value)
 
         orientation.value = OrientationState.FACE_UP
-        advanceTimeBy(4_000)
+        advanceTimeBy(200)
 
         val phase = engine.phase.value
         assertTrue(phase is TimerPhase.Completed)

@@ -68,6 +68,23 @@ class SessionRepository(database: AppDatabase) {
         sessionDao.updateCategory(sessionId, category.id)
     }
 
+    /**
+     * Re-categorizes whatever session was most recently recorded — used by the
+     * session-complete dialog, which only ever needs to touch the session it's showing.
+     * Safe because it's shown immediately after [recordSession] returns, with no
+     * opportunity for another session to be inserted in between.
+     */
+    suspend fun updateLatestSessionCategory(category: SessionCategory) {
+        val latest = sessionDao.getMostRecent() ?: return
+        sessionDao.updateCategory(latest.id, category.id)
+    }
+
+    /** Same idea as [updateLatestSessionCategory], for the optional notes field. */
+    suspend fun updateLatestSessionNotes(notes: String) {
+        val latest = sessionDao.getMostRecent() ?: return
+        sessionDao.updateNotes(latest.id, notes)
+    }
+
     private fun CategoryEntity.toDomain() = SessionCategory(id = id, label = label)
     private fun SessionCategory.toEntity() = CategoryEntity(id = id, label = label)
 

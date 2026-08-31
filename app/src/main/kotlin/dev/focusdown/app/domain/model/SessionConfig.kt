@@ -11,6 +11,13 @@ data class SessionConfig(
     val overtimeEnabled: Boolean,
     /** Whether DND should be toggled on while this session is face-down. Read by the DND controller, not the engine. */
     val dndEnabled: Boolean,
+    /**
+     * "No pause" mode: once the session has started, picking the phone up never pauses,
+     * fails or ends it — pickups are still counted, but the timer keeps running regardless
+     * of orientation. The session only ends at its target (overtime off), via End Session,
+     * or via Give Up.
+     */
+    val noPauseEnabled: Boolean = false,
 )
 
 /**
@@ -20,7 +27,7 @@ data class SessionConfig(
  */
 data class SessionResult(
     val startedAtEpochMillis: Long,
-    /** Seconds actually spent face down. Never includes grace-period or pickup time. */
+    /** Seconds actually counted. Never includes grace-period, paused, or (outside no-pause mode) pickup time. */
     val focusedSeconds: Long,
     val pickupCount: Int,
     val category: SessionCategory,

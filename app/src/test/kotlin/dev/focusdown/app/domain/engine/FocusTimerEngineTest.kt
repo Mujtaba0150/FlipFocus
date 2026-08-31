@@ -161,6 +161,104 @@ class FocusTimerEngineTest {
     }
 
     @Test
+    fun `pause freezes the clock and ignores orientation until resumed`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
+        val engine = newEngine(orientation, gracePeriodSeconds = 3)
+
+        engine.start(SessionConfig(targetSeconds = 60, overtimeEnabled = false, dndEnabled = false), testCategory)
+        advanceTimeBy(2_500)
+        orientation.value = OrientationState.FACE_UP
+        advanceTimeBy(1_000) // in grace period now
+
+        engine.pause()
+        advanceTimeBy(30_000) // far longer than the grace period — must not fail while paused
+
+        assertEquals(TimerPhase.Paused(2, 60, canFail = true), engine.phase.value)
+    }
+
+    @Test
+    fun `resume waits for a flip without counting a pickup, then continues the clock`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
+        val engine = newEngine(orientation, startupGracePeriodSeconds = 5)
+
+        engine.start(SessionConfig(targetSeconds = 60, overtimeEnabled = false, dndEnabled = false), testCategory)
+        advanceTimeBy(2_500)
+        orientation.value = OrientationState.FACE_UP
+        advanceTimeBy(200)
+        engine.pause()
+
+        engine.resume()
+        advanceTimeBy(1_500)
+        assertEquals(TimerPhase.WaitingToStart(4, isResuming = true), engine.phase.value)
+
+        orientation.value = OrientationState.FACE_DOWN
+        advanceTimeBy(3_500)
+        assertEquals(TimerPhase.Running(5, 60, canFail = true), engine.phase.value)
+
+        engine.endSession()
+        val phase = engine.phase.value as TimerPhase.Completed
+        assertEquals(1, phase.result.pickupCount) // only the original pickup, not the resume
+    }
+
+    @Test
+    fun `resume that is never flipped drops back to paused instead of failing`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
+        val engine = newEngine(orientation, startupGracePeriodSeconds = 3)
+
+        engine.start(SessionConfig(targetSeconds = 60, overtimeEnabled = false, dndEnabled = false), testCategory)
+        advanceTimeBy(2_500)
+        orientation.value = OrientationState.FACE_UP
+        advanceTimeBy(200)
+        engine.pause()
+
+        engine.resume()
+        advanceTimeBy(4_000)
+
+        assertEquals(TimerPhase.Paused(2, 60, canFail = true), engine.phase.value)
+    }
+
+    @Test
+    fun `no-pause mode keeps counting while lifted and counts each pickup`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
+        val engine = newEngine(orientation, gracePeriodSeconds = 2)
+        val config = SessionConfig(targetSeconds = 10, overtimeEnabled = false, dndEnabled = false, noPauseEnabled = true)
+
+        engine.start(config, testCategory)
+        advanceTimeBy(2_500)
+        orientation.value = OrientationState.FACE_UP
+        advanceTimeBy(3_000) // longer than the grace period — must not fail
+        assertEquals(TimerPhase.Running(5, 10, canFail = true, isFaceDown = false), engine.phase.value)
+
+        orientation.value = OrientationState.FACE_DOWN
+        advanceTimeBy(1_000)
+        orientation.value = OrientationState.FACE_UP
+        advanceTimeBy(5_000) // reaches the 10s target while lifted
+
+        val phase = engine.phase.value as TimerPhase.Completed
+        assertEquals(10L, phase.result.focusedSeconds)
+        assertEquals(2, phase.result.pickupCount)
+    }
+
+    @Test
+    fun `no-pause freehand is not ended by a pickup`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
+        val engine = newEngine(orientation)
+        val config = SessionConfig(targetSeconds = null, overtimeEnabled = false, dndEnabled = false, noPauseEnabled = true)
+
+        engine.start(config, testCategory)
+        advanceTimeBy(1_500)
+        orientation.value = OrientationState.FACE_UP
+        advanceTimeBy(2_000)
+
+        assertEquals(TimerPhase.Running(3, null, canFail = false, isFaceDown = false), engine.phase.value)
+
+        // Must stop it: an endless session would keep the shared test scheduler busy forever,
+        // and runTest drains that scheduler before returning.
+        engine.endSession()
+        assertTrue(engine.phase.value is TimerPhase.Completed)
+    }
+
+    @Test
     fun `giveUp abandons the session and nothing is logged`() = runTest {
         val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
         val engine = newEngine(orientation)

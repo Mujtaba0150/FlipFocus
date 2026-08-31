@@ -11,26 +11,31 @@ sealed interface TimerPhase {
     data object Idle : TimerPhase
 
     /**
-     * Session was just started but the phone isn't face down yet. Distinct from
-     * [GracePeriod] on purpose: nothing has been logged or lost yet, so this doesn't count
-     * as a pickup and doesn't carry the "you're about to fail" framing — it's just the
-     * window to get the phone face down before the session gives up on starting.
+     * Waiting for the phone to be flipped face down. Distinct from [GracePeriod] on purpose:
+     * nothing is lost here and it never counts as a pickup.
+     *
+     * @param isResuming `false` right after Start (expiry quietly returns to [Idle]);
+     *   `true` after Resume from [Paused] (expiry drops back to [Paused], never fails).
      */
     data class WaitingToStart(
         val secondsLeft: Int,
+        val isResuming: Boolean = false,
     ) : TimerPhase
 
     /**
-     * Phone is face down and time is actively accumulating.
+     * Time is actively accumulating.
      *
      * @param targetSeconds `null` in freehand mode.
      * @param canFail `true` only while there's still a target ahead that hasn't been reached
      *   yet — drives whether the UI shows "Give Up" (true) or "End Session" (false).
+     * @param isFaceDown always `true` outside no-pause mode (a pickup leaves this state);
+     *   in no-pause mode the timer keeps running while lifted, and this says so.
      */
     data class Running(
         val elapsedSeconds: Long,
         val targetSeconds: Long?,
         val canFail: Boolean,
+        val isFaceDown: Boolean = true,
     ) : TimerPhase
 
     /**
@@ -46,6 +51,16 @@ sealed interface TimerPhase {
         val canFail: Boolean,
     ) : TimerPhase
 
+    /**
+     * Manually paused: the clock is frozen and picking the phone up has no consequence.
+     * Nothing about the session is lost — Resume asks for the phone to go face down again.
+     */
+    data class Paused(
+        val elapsedSeconds: Long,
+        val targetSeconds: Long?,
+        val canFail: Boolean,
+    ) : TimerPhase
+
     /** Grace period expired while still face up, before the target was reached: nothing is logged. */
     data class Failed(
         val elapsedSeconds: Long,
@@ -54,8 +69,8 @@ sealed interface TimerPhase {
 
     /**
      * The session is over and [result] is ready to persist. Reached by: hitting the target
-     * with overtime off, a manual "End Session", or a grace-period expiry once `canFail` was
-     * already false (overtime or freehand).
+     * with overtime off, a manual "End Session", or a pickup once `canFail` was already
+     * false (overtime or freehand, outside no-pause mode).
      */
     data class Completed(
         val result: SessionResult,

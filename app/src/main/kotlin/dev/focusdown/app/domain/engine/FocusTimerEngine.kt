@@ -7,6 +7,8 @@ import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.domain.model.TimerPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -44,6 +46,13 @@ import kotlinx.coroutines.withTimeoutOrNull
  *  - **Manual controls**: [giveUp] abandons the session with nothing logged (meaningful
  *    while `canFail` is true); [endSession] ends and logs immediately with whatever time
  *    has accumulated (meaningful once `canFail` is false, as a way to stop before any pickup).
+ *  - **Pause** ([pause]/[resume]): freezes the clock in [TimerPhase.Paused]; while paused,
+ *    orientation is ignored entirely. [resume] waits up to [startupGracePeriodSeconds] for the
+ *    phone to go face down again (no pickup counted); if it doesn't, the session simply stays
+ *    paused rather than failing.
+ *  - **No-pause mode** ([SessionConfig.noPauseEnabled]): after the initial flip, the clock
+ *    keeps running whatever the orientation. Each face-down → face-up transition still counts
+ *    as a pickup, but never pauses, fails or ends the session.
  *
  * [SessionResult.focusedSeconds] only ever counts face-down ticks — a pickup caught
  * mid-tick doesn't get credited for that partial second, and grace-period seconds are
@@ -56,8 +65,8 @@ class FocusTimerEngine(
     private val scope: CoroutineScope,
     orientationFlow: Flow<OrientationState>,
     private val tickIntervalMillis: Long = 1_000L,
-    private val gracePeriodSeconds: Int = 10,
-    private val startupGracePeriodSeconds: Int = 5,
+    val gracePeriodSeconds: Int = DEFAULT_GRACE_PERIOD_SECONDS,
+    val startupGracePeriodSeconds: Int = DEFAULT_STARTUP_GRACE_PERIOD_SECONDS,
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) {
     private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
@@ -91,7 +100,32 @@ class FocusTimerEngine(
         sessionStartedAtMillis = nowMillis()
         activeConfig = config
         activeCategory = category
-        runJob = scope.launch { runLoop(config, category) }
+        runJob = scope.launch { runLoop(config, category, resuming = false) }
+    }
+
+    /**
+     * Freezes the clock. Allowed while running, during a grace period, or while waiting for
+     * the phone to go back down after a resume — i.e. whenever the person can actually see
+     * and tap the screen mid-session.
+     */
+    fun pause() {
+        val config = activeConfig ?: return
+        val current = mutablePhase.value
+        val pausable = current is TimerPhase.Running ||
+            current is TimerPhase.GracePeriod ||
+            (current is TimerPhase.WaitingToStart && current.isResuming)
+        if (!pausable) return
+        runJob?.cancel()
+        publishPaused(config.targetSeconds)
+    }
+
+    /** Leaves [TimerPhase.Paused]: waits for the phone to go face down, then carries on. */
+    fun resume() {
+        val config = activeConfig ?: return
+        val category = activeCategory ?: return
+        if (mutablePhase.value !is TimerPhase.Paused) return
+        runJob?.cancel()
+        runJob = scope.launch { runLoop(config, category, resuming = true) }
     }
 
     /** Abandons the current session — nothing gets logged. Only meaningful while `canFail` is true. */
@@ -117,17 +151,40 @@ class FocusTimerEngine(
     private fun canFail(targetSeconds: Long?): Boolean =
         targetSeconds != null && elapsedSeconds < targetSeconds
 
-    private suspend fun runLoop(config: SessionConfig, category: SessionCategory) {
+    private fun publishPaused(targetSeconds: Long?) {
+        mutablePhase.value = TimerPhase.Paused(elapsedSeconds, targetSeconds, canFail(targetSeconds))
+    }
+
+    private fun publishRunning(targetSeconds: Long?) {
+        mutablePhase.value = TimerPhase.Running(
+            elapsedSeconds = elapsedSeconds,
+            targetSeconds = targetSeconds,
+            canFail = canFail(targetSeconds),
+            isFaceDown = orientationState.value == OrientationState.FACE_DOWN,
+        )
+    }
+
+    private suspend fun runLoop(config: SessionConfig, category: SessionCategory, resuming: Boolean) {
         val targetSeconds = config.targetSeconds
 
         if (orientationState.value != OrientationState.FACE_DOWN) {
-            val flippedInTime = runStartupGracePeriod()
+            val flippedInTime = runStartupGracePeriod(isResuming = resuming)
             if (!flippedInTime) {
-                // Never actually started — nothing to fail or log, just quietly stand down.
-                clearActiveRun()
-                mutablePhase.value = TimerPhase.Idle
+                if (resuming) {
+                    // Never fail out of a pause — just stay paused until asked again.
+                    publishPaused(targetSeconds)
+                } else {
+                    // Never actually started — nothing to fail or log, just quietly stand down.
+                    clearActiveRun()
+                    mutablePhase.value = TimerPhase.Idle
+                }
                 return
             }
+        }
+
+        if (config.noPauseEnabled) {
+            runNoPauseLoop(config, category)
+            return
         }
 
         while (true) {
@@ -176,11 +233,11 @@ class FocusTimerEngine(
      * @return `true` the moment the phone goes face down, `false` if the countdown reaches
      *   zero while it's still face up.
      */
-    private suspend fun runStartupGracePeriod(): Boolean {
+    private suspend fun runStartupGracePeriod(isResuming: Boolean): Boolean {
         var secondsLeft = startupGracePeriodSeconds
 
         while (secondsLeft > 0) {
-            mutablePhase.value = TimerPhase.WaitingToStart(secondsLeft)
+            mutablePhase.value = TimerPhase.WaitingToStart(secondsLeft, isResuming)
 
             val flippedMidTick = awaitOrientationChange(OrientationState.FACE_DOWN, tickIntervalMillis)
             if (flippedMidTick) return true
@@ -188,6 +245,39 @@ class FocusTimerEngine(
         }
 
         return orientationState.value == OrientationState.FACE_DOWN
+    }
+
+    /**
+     * No-pause mode: the clock ticks on a plain timer regardless of orientation, while a
+     * child coroutine watches orientation purely to count pickups and keep
+     * [TimerPhase.Running.isFaceDown] current for the UI.
+     */
+    private suspend fun runNoPauseLoop(config: SessionConfig, category: SessionCategory) = coroutineScope {
+        val targetSeconds = config.targetSeconds
+
+        val watcher = launch {
+            var previous = orientationState.value
+            orientationState.collect { current ->
+                if (previous == OrientationState.FACE_DOWN && current == OrientationState.FACE_UP) {
+                    pickupCount += 1
+                }
+                previous = current
+                publishRunning(targetSeconds)
+            }
+        }
+
+        while (true) {
+            publishRunning(targetSeconds)
+            delay(tickIntervalMillis)
+            elapsedSeconds += 1
+
+            val reachedTarget = targetSeconds != null && elapsedSeconds >= targetSeconds
+            if (reachedTarget && !config.overtimeEnabled) {
+                watcher.cancel()
+                emitCompleted(targetSeconds, category)
+                return@coroutineScope
+            }
+        }
     }
 
     /**
@@ -234,5 +324,10 @@ class FocusTimerEngine(
         )
         clearActiveRun()
         mutablePhase.value = TimerPhase.Completed(result)
+    }
+
+    companion object {
+        const val DEFAULT_GRACE_PERIOD_SECONDS = 10
+        const val DEFAULT_STARTUP_GRACE_PERIOD_SECONDS = 5
     }
 }

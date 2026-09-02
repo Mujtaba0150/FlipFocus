@@ -85,6 +85,14 @@ dependencies {
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
+
+    // App settings (theme, ring style, timer options) — small key/value store with a Flow API.
+    implementation("androidx.datastore:datastore-preferences:1.1.1")
+    // Writing backups into a user-chosen folder (Storage Access Framework tree URI).
+    implementation("androidx.documentfile:documentfile:1.0.1")
+    // Full Material 3 colour schemes from a single seed colour (custom accent colours).
+    // 2.0.0 is the last release built against Kotlin 2.0.20, matching this project.
+    implementation("com.materialkolor:material-kolor:2.0.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("androidx.compose.ui:ui-tooling-preview")
 

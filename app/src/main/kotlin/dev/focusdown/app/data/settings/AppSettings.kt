@@ -1,0 +1,76 @@
+package dev.focusdown.app.data.settings
+
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** How the duration/progress ring is drawn. */
+enum class RingStyle { WAVY, SOLID, DASHED }
+
+/**
+ * Mirrors MaterialKolor's `PaletteStyle` by name, kept as our own enum so the persisted
+ * value doesn't depend on a third-party enum's ordering.
+ */
+enum class PaletteStyleOption(val label: String) {
+    TonalSpot("Tonal"),
+    Vibrant("Vibrant"),
+    Expressive("Expressive"),
+    Rainbow("Rainbow"),
+    FruitSalad("Fruit salad"),
+    Fidelity("Fidelity"),
+    Content("Content"),
+    Neutral("Neutral"),
+    Monochrome("Monochrome"),
+}
+
+data class RingSettings(
+    val style: RingStyle = RingStyle.WAVY,
+    /** Stroke width in dp. */
+    val thickness: Float = 10f,
+    /** Wave height in dp (wavy style only). */
+    val waveAmplitude: Float = 4f,
+    /** Number of full waves around the circle (wavy style only). */
+    val waveCount: Int = 14,
+    /** Draw the faint full-circle track behind the progress arc. */
+    val showTrack: Boolean = true,
+    /** Gently animate the wave while a session is running. */
+    val animate: Boolean = true,
+)
+
+data class AppSettings(
+    // Timer options
+    val playSound: Boolean = true,
+    val vibrate: Boolean = true,
+    /** `null` = the device's default notification sound. */
+    val alarmToneUri: String? = null,
+    val dndEnabled: Boolean = false,
+    val overtimeEnabled: Boolean = false,
+    val noPauseEnabled: Boolean = false,
+
+    // Appearance
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val pureBlack: Boolean = false,
+    /** Material You wallpaper colours (Android 12+). When on, [seedColor]/[paletteStyle] are ignored. */
+    val useDynamicColor: Boolean = true,
+    val seedColor: Int = DEFAULT_SEED_COLOR,
+    val paletteStyle: PaletteStyleOption = PaletteStyleOption.TonalSpot,
+    val ring: RingSettings = RingSettings(),
+
+    // Data
+    /** Storage Access Framework tree URI that every completed session is backed up into. */
+    val autoBackupFolderUri: String? = null,
+) {
+    companion object {
+        /** Warm amber — close to the app's original look. */
+        const val DEFAULT_SEED_COLOR: Int = 0xFFF2B95E.toInt()
+
+        val PRESET_SEED_COLORS: List<Int> = listOf(
+            DEFAULT_SEED_COLOR,
+            0xFFE57373.toInt(), // rose
+            0xFFBA68C8.toInt(), // purple
+            0xFF7986CB.toInt(), // indigo
+            0xFF4FC3F7.toInt(), // sky
+            0xFF4DB6AC.toInt(), // teal
+            0xFF81C784.toInt(), // green
+            0xFFA1887F.toInt(), // mocha
+        )
+    }
+}

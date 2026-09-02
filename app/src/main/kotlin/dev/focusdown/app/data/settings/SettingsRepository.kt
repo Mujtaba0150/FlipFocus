@@ -1,0 +1,113 @@
+package dev.focusdown.app.data.settings
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+// DataStore must be a single instance per file per process — the top-level delegate guarantees that.
+private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+/** Persists [AppSettings]. Every screen and the foreground service read the same [settings] flow. */
+class SettingsRepository(context: Context) {
+
+    private val dataStore = context.applicationContext.settingsDataStore
+
+    val settings: Flow<AppSettings> = dataStore.data.map { it.toSettings() }
+
+    suspend fun update(transform: (AppSettings) -> AppSettings) {
+        dataStore.edit { prefs ->
+            val updated = transform(prefs.toSettings())
+            prefs.write(updated)
+        }
+    }
+
+    suspend fun updateRing(transform: (RingSettings) -> RingSettings) =
+        update { it.copy(ring = transform(it.ring)) }
+
+    private fun Preferences.toSettings(): AppSettings {
+        val defaults = AppSettings()
+        val ringDefaults = RingSettings()
+        return AppSettings(
+            playSound = this[Keys.PLAY_SOUND] ?: defaults.playSound,
+            vibrate = this[Keys.VIBRATE] ?: defaults.vibrate,
+            alarmToneUri = this[Keys.ALARM_TONE],
+            dndEnabled = this[Keys.DND] ?: defaults.dndEnabled,
+            overtimeEnabled = this[Keys.OVERTIME] ?: defaults.overtimeEnabled,
+            noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
+            themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
+            pureBlack = this[Keys.PURE_BLACK] ?: defaults.pureBlack,
+            useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
+            seedColor = this[Keys.SEED_COLOR] ?: defaults.seedColor,
+            paletteStyle = enumOrDefault(this[Keys.PALETTE_STYLE], defaults.paletteStyle),
+            ring = RingSettings(
+                style = enumOrDefault(this[Keys.RING_STYLE], ringDefaults.style),
+                thickness = this[Keys.RING_THICKNESS] ?: ringDefaults.thickness,
+                waveAmplitude = this[Keys.RING_WAVE_AMPLITUDE] ?: ringDefaults.waveAmplitude,
+                waveCount = this[Keys.RING_WAVE_COUNT] ?: ringDefaults.waveCount,
+                showTrack = this[Keys.RING_SHOW_TRACK] ?: ringDefaults.showTrack,
+                animate = this[Keys.RING_ANIMATE] ?: ringDefaults.animate,
+            ),
+            autoBackupFolderUri = this[Keys.AUTO_BACKUP_FOLDER],
+        )
+    }
+
+    private fun androidx.datastore.preferences.core.MutablePreferences.write(s: AppSettings) {
+        this[Keys.PLAY_SOUND] = s.playSound
+        this[Keys.VIBRATE] = s.vibrate
+        setOrRemove(Keys.ALARM_TONE, s.alarmToneUri)
+        this[Keys.DND] = s.dndEnabled
+        this[Keys.OVERTIME] = s.overtimeEnabled
+        this[Keys.NO_PAUSE] = s.noPauseEnabled
+        this[Keys.THEME_MODE] = s.themeMode.name
+        this[Keys.PURE_BLACK] = s.pureBlack
+        this[Keys.DYNAMIC_COLOR] = s.useDynamicColor
+        this[Keys.SEED_COLOR] = s.seedColor
+        this[Keys.PALETTE_STYLE] = s.paletteStyle.name
+        this[Keys.RING_STYLE] = s.ring.style.name
+        this[Keys.RING_THICKNESS] = s.ring.thickness
+        this[Keys.RING_WAVE_AMPLITUDE] = s.ring.waveAmplitude
+        this[Keys.RING_WAVE_COUNT] = s.ring.waveCount
+        this[Keys.RING_SHOW_TRACK] = s.ring.showTrack
+        this[Keys.RING_ANIMATE] = s.ring.animate
+        setOrRemove(Keys.AUTO_BACKUP_FOLDER, s.autoBackupFolderUri)
+    }
+
+    private fun androidx.datastore.preferences.core.MutablePreferences.setOrRemove(
+        key: Preferences.Key<String>,
+        value: String?,
+    ) {
+        if (value == null) remove(key) else this[key] = value
+    }
+
+    private inline fun <reified T : Enum<T>> enumOrDefault(name: String?, default: T): T =
+        name?.let { runCatching { enumValueOf<T>(it) }.getOrNull() } ?: default
+
+    private object Keys {
+        val PLAY_SOUND = booleanPreferencesKey("play_sound")
+        val VIBRATE = booleanPreferencesKey("vibrate")
+        val ALARM_TONE = stringPreferencesKey("alarm_tone_uri")
+        val DND = booleanPreferencesKey("dnd_enabled")
+        val OVERTIME = booleanPreferencesKey("overtime_enabled")
+        val NO_PAUSE = booleanPreferencesKey("no_pause_enabled")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PURE_BLACK = booleanPreferencesKey("pure_black")
+        val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val SEED_COLOR = intPreferencesKey("seed_color")
+        val PALETTE_STYLE = stringPreferencesKey("palette_style")
+        val RING_STYLE = stringPreferencesKey("ring_style")
+        val RING_THICKNESS = floatPreferencesKey("ring_thickness")
+        val RING_WAVE_AMPLITUDE = floatPreferencesKey("ring_wave_amplitude")
+        val RING_WAVE_COUNT = intPreferencesKey("ring_wave_count")
+        val RING_SHOW_TRACK = booleanPreferencesKey("ring_show_track")
+        val RING_ANIMATE = booleanPreferencesKey("ring_animate")
+        val AUTO_BACKUP_FOLDER = stringPreferencesKey("auto_backup_folder_uri")
+    }
+}

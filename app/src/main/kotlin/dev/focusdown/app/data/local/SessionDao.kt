@@ -3,6 +3,7 @@ package dev.focusdown.app.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -10,8 +11,20 @@ interface SessionDao {
     @Insert
     suspend fun insert(session: SessionEntity): Long
 
+    @Insert
+    suspend fun insertAll(sessions: List<SessionEntity>)
+
+    @Update
+    suspend fun update(session: SessionEntity)
+
     @Query("SELECT * FROM sessions ORDER BY startedAtEpochMillis DESC")
     fun observeAll(): Flow<List<SessionEntity>>
+
+    @Query("SELECT * FROM sessions ORDER BY startedAtEpochMillis DESC")
+    suspend fun getAll(): List<SessionEntity>
+
+    @Query("SELECT * FROM sessions WHERE id = :id")
+    suspend fun getById(id: Long): SessionEntity?
 
     @Query("SELECT * FROM sessions ORDER BY id DESC LIMIT 1")
     suspend fun getMostRecent(): SessionEntity?
@@ -22,4 +35,10 @@ interface SessionDao {
 
     @Query("UPDATE sessions SET notes = :notes WHERE id = :sessionId")
     suspend fun updateNotes(sessionId: Long, notes: String)
+
+    @Query("DELETE FROM sessions WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM sessions")
+    suspend fun deleteAll()
 }

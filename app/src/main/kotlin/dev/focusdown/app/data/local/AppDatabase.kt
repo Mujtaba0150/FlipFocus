@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.sqlite.db.SupportSQLiteDatabase
+import dev.focusdown.app.domain.model.DefaultCategories
 
 @Database(
     entities = [CategoryEntity::class, PresetEntity::class, SessionEntity::class],
@@ -35,8 +37,28 @@ abstract class AppDatabase : RoomDatabase() {
                     // for it. Replace this with real migrations once there's a release to
                     // support upgrading from.
                     .fallbackToDestructiveMigration()
+                    .addCallback(SeedDefaultsCallback)
                     .build()
                     .also { instance = it }
             }
+    }
+}
+
+/**
+ * Seeds default categories and presets the moment the tables are created (fresh install, or
+ * a destructive migration). Doing it here rather than lazily from a ViewModel means the very
+ * first query the UI runs already sees them — no empty first screen.
+ */
+private object SeedDefaultsCallback : RoomDatabase.Callback() {
+    override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
+    override fun onDestructiveMigration(db: SupportSQLiteDatabase) = seed(db)
+
+    private fun seed(db: SupportSQLiteDatabase) {
+        DefaultCategories.all.forEach {
+            db.execSQL("INSERT OR IGNORE INTO categories (id, label) VALUES (?, ?)", arrayOf<Any>(it.id, it.label))
+        }
+        listOf(15, 25, 30, 45, 60).forEach {
+            db.execSQL("INSERT OR IGNORE INTO presets (minutes) VALUES (?)", arrayOf<Any>(it))
+        }
     }
 }

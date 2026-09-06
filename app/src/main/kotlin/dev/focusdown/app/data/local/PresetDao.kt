@@ -11,6 +11,9 @@ interface PresetDao {
     @Query("SELECT minutes FROM presets ORDER BY minutes ASC")
     fun observeAll(): Flow<List<Int>>
 
+    @Query("SELECT minutes FROM presets ORDER BY minutes ASC")
+    suspend fun getAll(): List<Int>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(preset: PresetEntity)
 

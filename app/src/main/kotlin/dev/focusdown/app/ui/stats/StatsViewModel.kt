@@ -1,0 +1,44 @@
+package dev.focusdown.app.ui.stats
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import dev.focusdown.app.data.local.AppDatabase
+import dev.focusdown.app.data.repository.SessionRepository
+import dev.focusdown.app.domain.model.SessionCategory
+import dev.focusdown.app.domain.model.SessionRecord
+import dev.focusdown.app.domain.stats.StatsCalculator
+import dev.focusdown.app.domain.stats.StatsSummary
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+import java.time.ZoneId
+
+class StatsViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repository = SessionRepository(AppDatabase.getInstance(application))
+
+    val sessions: StateFlow<List<SessionRecord>> =
+        repository.sessions.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val categories: StateFlow<List<SessionCategory>> =
+        repository.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val summary: StateFlow<StatsSummary> = repository.sessions
+        .map { StatsCalculator.calculate(it, LocalDate.now(), ZoneId.systemDefault()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, StatsSummary.EMPTY)
+
+    fun updateSession(record: SessionRecord) {
+        viewModelScope.launch { repository.updateSession(record) }
+    }
+
+    fun deleteSession(id: Long) {
+        viewModelScope.launch { repository.deleteSession(id) }
+    }
+}

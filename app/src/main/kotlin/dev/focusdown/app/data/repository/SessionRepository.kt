@@ -6,20 +6,19 @@ import dev.focusdown.app.data.local.PresetEntity
 import dev.focusdown.app.data.local.SessionEntity
 import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.domain.model.SessionCategory
+import dev.focusdown.app.domain.model.SessionRecord
 import dev.focusdown.app.domain.model.SessionResult
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /**
- * Bridges Room's entities and the domain layer — [dev.focusdown.app.service.FocusForegroundService]
- * and `HomeViewModel` each hold their own instance, both backed by the same
- * [AppDatabase] singleton, so a session recorded by the service shows up immediately as a
- * Flow emission on the ViewModel's side.
+ * Bridges Room's entities and the domain layer. Every caller (service, view models, backup)
+ * holds its own instance, all backed by the same [AppDatabase] singleton, so a write from one
+ * shows up immediately as a Flow emission everywhere else.
  *
  * Also owns first-run seeding: default categories and presets are inserted once, the first
- * time [ensureSeeded] finds either table empty. Simpler than a Room
- * [androidx.room.RoomDatabase.Callback], and just as effective since the inserts are
- * IGNORE-on-conflict and only actually run against a genuinely empty table.
+ * time [ensureSeeded] finds either table empty.
  */
 class SessionRepository(database: AppDatabase) {
 
@@ -31,6 +30,13 @@ class SessionRepository(database: AppDatabase) {
         categoryDao.observeAll().map { entities -> entities.map { it.toDomain() } }
 
     val presetMinutes: Flow<List<Int>> = presetDao.observeAll()
+
+    /** Full history, newest first, with categories resolved to their current labels. */
+    val sessions: Flow<List<SessionRecord>> =
+        combine(sessionDao.observeAll(), categories) { entities, categoryList ->
+            val byId = categoryList.associateBy { it.id }
+            entities.map { it.toRecord(byId) }
+        }
 
     suspend fun ensureSeeded() {
         if (categoryDao.count() == 0) {
@@ -52,7 +58,7 @@ class SessionRepository(database: AppDatabase) {
         presetDao.insert(PresetEntity(minutes))
     }
 
-    /** Persists a completed session. Returns the new row id (useful for immediate re-categorization). */
+    /** Persists a completed session. Returns the new row id. */
     suspend fun recordSession(result: SessionResult): Long =
         sessionDao.insert(
             SessionEntity(
@@ -63,16 +69,26 @@ class SessionRepository(database: AppDatabase) {
             ),
         )
 
-    /** The "change what this session counts as" edit from the (future) recent-sessions list. */
-    suspend fun updateSessionCategory(sessionId: Long, category: SessionCategory) {
-        sessionDao.updateCategory(sessionId, category.id)
+    /** Edits a past session from history: category, duration, pickups and notes. */
+    suspend fun updateSession(record: SessionRecord) {
+        val existing = sessionDao.getById(record.id) ?: return
+        sessionDao.update(
+            existing.copy(
+                focusedSeconds = record.focusedSeconds.coerceAtLeast(0),
+                pickupCount = record.pickupCount.coerceAtLeast(0),
+                categoryId = record.category?.id,
+                notes = record.notes?.takeIf { it.isNotBlank() },
+            ),
+        )
     }
+
+    suspend fun deleteSession(id: Long) = sessionDao.deleteById(id)
+
+    suspend fun clearHistory() = sessionDao.deleteAll()
 
     /**
      * Re-categorizes whatever session was most recently recorded — used by the
-     * session-complete dialog, which only ever needs to touch the session it's showing.
-     * Safe because it's shown immediately after [recordSession] returns, with no
-     * opportunity for another session to be inserted in between.
+     * session-complete dialog, which is shown immediately after [recordSession].
      */
     suspend fun updateLatestSessionCategory(category: SessionCategory) {
         val latest = sessionDao.getMostRecent() ?: return
@@ -85,6 +101,54 @@ class SessionRepository(database: AppDatabase) {
         sessionDao.updateNotes(latest.id, notes)
     }
 
+    // ---- Backup support ----------------------------------------------------------------
+
+    suspend fun snapshot(): BackupSnapshot = BackupSnapshot(
+        categories = categoryDao.getAll().map { it.toDomain() },
+        presetMinutes = presetDao.getAll(),
+        sessions = sessionDao.getAll().map {
+            BackupSession(it.startedAtEpochMillis, it.focusedSeconds, it.pickupCount, it.categoryId, it.notes)
+        },
+    )
+
+    /**
+     * Merges a backup into the current data. Categories and presets are added if missing;
+     * sessions are skipped when one with the same start time and duration already exists,
+     * so importing the same file twice doesn't duplicate anything.
+     *
+     * @return how many sessions were actually added.
+     */
+    suspend fun mergeBackup(snapshot: BackupSnapshot): Int {
+        categoryDao.insertAll(snapshot.categories.map { it.toEntity() })
+        presetDao.insertAll(snapshot.presetMinutes.filter { it > 0 }.map { PresetEntity(it) })
+
+        val knownCategoryIds = categoryDao.getAll().map { it.id }.toSet()
+        val existingKeys = sessionDao.getAll().map { it.startedAtEpochMillis to it.focusedSeconds }.toSet()
+        val toInsert = snapshot.sessions
+            .filter { (it.startedAtEpochMillis to it.focusedSeconds) !in existingKeys }
+            .distinctBy { it.startedAtEpochMillis to it.focusedSeconds }
+            .map {
+                SessionEntity(
+                    startedAtEpochMillis = it.startedAtEpochMillis,
+                    focusedSeconds = it.focusedSeconds,
+                    pickupCount = it.pickupCount,
+                    categoryId = it.categoryId?.takeIf { id -> id in knownCategoryIds },
+                    notes = it.notes,
+                )
+            }
+        sessionDao.insertAll(toInsert)
+        return toInsert.size
+    }
+
+    private fun SessionEntity.toRecord(categoriesById: Map<String, SessionCategory>) = SessionRecord(
+        id = id,
+        startedAtEpochMillis = startedAtEpochMillis,
+        focusedSeconds = focusedSeconds,
+        pickupCount = pickupCount,
+        category = categoryId?.let { categoriesById[it] },
+        notes = notes,
+    )
+
     private fun CategoryEntity.toDomain() = SessionCategory(id = id, label = label)
     private fun SessionCategory.toEntity() = CategoryEntity(id = id, label = label)
 
@@ -92,3 +156,18 @@ class SessionRepository(database: AppDatabase) {
         val DEFAULT_PRESET_MINUTES = listOf(15, 25, 30, 45, 60)
     }
 }
+
+/** Everything a backup file contains, independent of its on-disk format. */
+data class BackupSnapshot(
+    val categories: List<SessionCategory>,
+    val presetMinutes: List<Int>,
+    val sessions: List<BackupSession>,
+)
+
+data class BackupSession(
+    val startedAtEpochMillis: Long,
+    val focusedSeconds: Long,
+    val pickupCount: Int,
+    val categoryId: String?,
+    val notes: String?,
+)

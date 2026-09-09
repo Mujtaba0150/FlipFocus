@@ -1,0 +1,142 @@
+package dev.focusdown.app.data.backup
+
+import android.content.Context
+import android.net.Uri
+import androidx.documentfile.provider.DocumentFile
+import dev.focusdown.app.data.local.AppDatabase
+import dev.focusdown.app.data.repository.BackupSession
+import dev.focusdown.app.data.repository.BackupSnapshot
+import dev.focusdown.app.data.repository.SessionRepository
+import dev.focusdown.app.domain.model.SessionCategory
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+
+/**
+ * Export / import / auto-backup. Files are read and written through the Storage Access
+ * Framework, so "online backup" works with whatever the person picks — a local folder, or a
+ * cloud provider exposed as a document provider (Google Drive, Nextcloud, OneDrive, …) —
+ * without this app needing any accounts or API keys of its own.
+ */
+class BackupManager(private val context: Context) {
+
+    private val repository = SessionRepository(AppDatabase.getInstance(context))
+
+    suspend fun exportJson(target: Uri) = withContext(Dispatchers.IO) {
+        val json = encode(repository.snapshot())
+        writeText(target, json)
+    }
+
+    suspend fun exportCsv(target: Uri) = withContext(Dispatchers.IO) {
+        val snapshot = repository.snapshot()
+        val labels = snapshot.categories.associate { it.id to it.label }
+        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        val csv = buildString {
+            appendLine("started_at,duration_minutes,duration_seconds,pickups,category,notes")
+            snapshot.sessions.forEach { s ->
+                val started = Instant.ofEpochMilli(s.startedAtEpochMillis).atZone(ZoneId.systemDefault()).format(formatter)
+                append(started).append(',')
+                append("%.2f".format(s.focusedSeconds / 60.0)).append(',')
+                append(s.focusedSeconds).append(',')
+                append(s.pickupCount).append(',')
+                append(csvField(s.categoryId?.let { labels[it] ?: it }.orEmpty())).append(',')
+                appendLine(csvField(s.notes.orEmpty()))
+            }
+        }
+        writeText(target, csv)
+    }
+
+    /** @return number of sessions added. Throws on unreadable or invalid files. */
+    suspend fun importJson(source: Uri): Int = withContext(Dispatchers.IO) {
+        val text = context.contentResolver.openInputStream(source)?.use { it.bufferedReader().readText() }
+            ?: error("Couldn't open the selected file")
+        repository.mergeBackup(decode(text))
+    }
+
+    /**
+     * Writes the full backup into [folderUri] (a tree URI the person picked), overwriting the
+     * previous one. Called after every recorded session when auto-backup is on.
+     */
+    suspend fun backupToFolder(folderUri: Uri) = withContext(Dispatchers.IO) {
+        val folder = DocumentFile.fromTreeUri(context, folderUri) ?: error("Backup folder is unavailable")
+        val file = folder.findFile(AUTO_BACKUP_FILE_NAME)
+            ?: folder.createFile("application/json", AUTO_BACKUP_FILE_NAME)
+            ?: error("Couldn't create a backup file in that folder")
+        writeText(file.uri, encode(repository.snapshot()))
+    }
+
+    private fun writeText(target: Uri, text: String) {
+        // "wt" truncates, so overwriting a longer old backup doesn't leave trailing garbage.
+        context.contentResolver.openOutputStream(target, "wt")?.use { it.write(text.toByteArray()) }
+            ?: error("Couldn't write to the selected file")
+    }
+
+    private fun csvField(value: String): String =
+        if (value.any { it == ',' || it == '"' || it == '\n' }) "\"" + value.replace("\"", "\"\"") + "\"" else value
+
+    private fun encode(snapshot: BackupSnapshot): String {
+        val root = JSONObject()
+        root.put("format", FORMAT_NAME)
+        root.put("version", FORMAT_VERSION)
+        root.put("exportedAt", System.currentTimeMillis())
+        root.put(
+            "categories",
+            JSONArray().apply {
+                snapshot.categories.forEach { put(JSONObject().put("id", it.id).put("label", it.label)) }
+            },
+        )
+        root.put("presets", JSONArray().apply { snapshot.presetMinutes.forEach { put(it) } })
+        root.put(
+            "sessions",
+            JSONArray().apply {
+                snapshot.sessions.forEach { s ->
+                    put(
+                        JSONObject()
+                            .put("startedAt", s.startedAtEpochMillis)
+                            .put("focusedSeconds", s.focusedSeconds)
+                            .put("pickups", s.pickupCount)
+                            .put("categoryId", s.categoryId ?: JSONObject.NULL)
+                            .put("notes", s.notes ?: JSONObject.NULL),
+                    )
+                }
+            },
+        )
+        return root.toString(2)
+    }
+
+    private fun decode(text: String): BackupSnapshot {
+        val root = JSONObject(text)
+        require(root.optString("format") == FORMAT_NAME) { "This isn't a FaceDown OSS backup file" }
+
+        val categories = root.optJSONArray("categories").objects().map {
+            SessionCategory(id = it.getString("id"), label = it.getString("label"))
+        }
+        val presets = root.optJSONArray("presets")?.let { arr -> (0 until arr.length()).map { arr.getInt(it) } }.orEmpty()
+        val sessions = root.optJSONArray("sessions").objects().map {
+            BackupSession(
+                startedAtEpochMillis = it.getLong("startedAt"),
+                focusedSeconds = it.getLong("focusedSeconds"),
+                pickupCount = it.optInt("pickups", 0),
+                categoryId = it.optStringOrNull("categoryId"),
+                notes = it.optStringOrNull("notes"),
+            )
+        }
+        return BackupSnapshot(categories, presets, sessions)
+    }
+
+    private fun JSONArray?.objects(): List<JSONObject> =
+        if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
+
+    private fun JSONObject.optStringOrNull(key: String): String? =
+        if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
+
+    companion object {
+        const val AUTO_BACKUP_FILE_NAME = "facedown-oss-backup.json"
+        private const val FORMAT_NAME = "facedown-oss"
+        private const val FORMAT_VERSION = 1
+    }
+}

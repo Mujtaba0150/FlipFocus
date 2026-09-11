@@ -308,7 +308,8 @@ private fun AppearancePage(settings: AppSettings, viewModel: SettingsViewModel, 
             Column(
                 modifier = Modifier
                     .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .alpha(if (customColorActive) 1f else 0.4f),
+                    // Dimmed (but still usable) while Material You is in charge of colours.
+                    .alpha(if (customColorActive) 1f else 0.55f),
             ) {
                 Text("Accent colour", style = MaterialTheme.typography.titleMedium)
                 Spacer(modifier = Modifier.height(12.dp))
@@ -317,7 +318,8 @@ private fun AppearancePage(settings: AppSettings, viewModel: SettingsViewModel, 
                         ColorSwatch(
                             color = Color(argb),
                             selected = customColorActive && settings.seedColor == argb,
-                            enabled = customColorActive,
+                            // Always tappable: picking a colour is how you leave Material You.
+                            enabled = true,
                         ) { viewModel.update { it.copy(seedColor = argb, useDynamicColor = false) } }
                     }
                 }
@@ -326,7 +328,7 @@ private fun AppearancePage(settings: AppSettings, viewModel: SettingsViewModel, 
                 Text("Custom hue", style = MaterialTheme.typography.bodyMedium)
                 HueSlider(
                     seedColor = settings.seedColor,
-                    enabled = customColorActive,
+                    enabled = true,
                     onHuePicked = { argb -> viewModel.update { it.copy(seedColor = argb, useDynamicColor = false) } },
                 )
 
@@ -339,7 +341,6 @@ private fun AppearancePage(settings: AppSettings, viewModel: SettingsViewModel, 
                             selected = settings.paletteStyle == style,
                             onClick = { viewModel.update { it.copy(paletteStyle = style, useDynamicColor = false) } },
                             label = { Text(style.label) },
-                            enabled = customColorActive,
                         )
                     }
                 }

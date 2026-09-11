@@ -23,6 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material3.AlertDialog
@@ -60,7 +63,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionResult
+import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.TimerPhase
+import dev.focusdown.app.ui.components.FocusRing
+import dev.focusdown.app.ui.components.ScreenTitle
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,6 +79,7 @@ fun HomeRoute(
     val phase by viewModel.phase.collectAsState()
     val overtimeEnabled by viewModel.overtimeEnabled.collectAsState()
     val dndEnabled by viewModel.dndEnabled.collectAsState()
+    val noPauseEnabled by viewModel.noPauseEnabled.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val presetMinutes by viewModel.presetMinutes.collectAsState()
@@ -82,6 +89,7 @@ fun HomeRoute(
         phase = phase,
         overtimeEnabled = overtimeEnabled,
         dndEnabled = dndEnabled,
+        noPauseEnabled = noPauseEnabled,
         selectedCategory = selectedCategory,
         categories = categories,
         presetMinutes = presetMinutes,
@@ -90,6 +98,7 @@ fun HomeRoute(
         onPresetAdded = viewModel::addPresetMinutes,
         onOvertimeToggled = viewModel::setOvertimeEnabled,
         onDndToggled = viewModel::setDndEnabled,
+        onNoPauseToggled = viewModel::setNoPauseEnabled,
         hasDndAccess = viewModel::hasDndAccess,
         dndAccessSettingsIntent = viewModel::dndAccessSettingsIntent,
         onPresetSelected = viewModel::startPreset,
@@ -97,6 +106,8 @@ fun HomeRoute(
         onFreehandSelected = viewModel::startFreehand,
         onGiveUp = viewModel::giveUp,
         onEndSession = viewModel::endSession,
+        onPause = viewModel::pause,
+        onResume = viewModel::resume,
         onDismissResult = viewModel::dismissResult,
         onCompletedCategoryChanged = viewModel::updateCompletedSessionCategory,
         onCompletedNotesChanged = viewModel::updateCompletedSessionNotes,
@@ -109,6 +120,7 @@ private fun HomeScreen(
     phase: TimerPhase,
     overtimeEnabled: Boolean,
     dndEnabled: Boolean,
+    noPauseEnabled: Boolean,
     selectedCategory: SessionCategory,
     categories: List<SessionCategory>,
     presetMinutes: List<Int>,
@@ -117,6 +129,7 @@ private fun HomeScreen(
     onPresetAdded: (Int) -> Unit,
     onOvertimeToggled: (Boolean) -> Unit,
     onDndToggled: (Boolean) -> Unit,
+    onNoPauseToggled: (Boolean) -> Unit,
     hasDndAccess: () -> Boolean,
     dndAccessSettingsIntent: () -> Intent,
     onPresetSelected: (Int) -> Unit,
@@ -124,6 +137,8 @@ private fun HomeScreen(
     onFreehandSelected: () -> Unit,
     onGiveUp: () -> Unit,
     onEndSession: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onDismissResult: () -> Unit,
     onCompletedCategoryChanged: (SessionCategory) -> Unit,
     onCompletedNotesChanged: (String) -> Unit,
@@ -135,6 +150,7 @@ private fun HomeScreen(
         SetupContent(
             overtimeEnabled = overtimeEnabled,
             dndEnabled = dndEnabled,
+            noPauseEnabled = noPauseEnabled,
             selectedCategory = selectedCategory,
             categories = categories,
             presetMinutes = presetMinutes,
@@ -143,6 +159,7 @@ private fun HomeScreen(
             onPresetAdded = onPresetAdded,
             onOvertimeToggled = onOvertimeToggled,
             onDndToggled = onDndToggled,
+            onNoPauseToggled = onNoPauseToggled,
             hasDndAccess = hasDndAccess,
             dndAccessSettingsIntent = dndAccessSettingsIntent,
             onPresetSelected = onPresetSelected,
@@ -155,25 +172,38 @@ private fun HomeScreen(
         when (phase) {
             is TimerPhase.Idle -> setupContent()
 
-            is TimerPhase.WaitingToStart -> WaitingToStartContent(
-                secondsLeft = phase.secondsLeft,
-                onCancel = onGiveUp,
-            )
+            is TimerPhase.WaitingToStart -> if (phase.isResuming) {
+                SessionContent(
+                    state = SessionUiState.Resuming(phase.secondsLeft),
+                    onPause = onPause,
+                    onResume = onResume,
+                    onGiveUp = onGiveUp,
+                    onEndSession = onEndSession,
+                )
+            } else {
+                WaitingToStartContent(secondsLeft = phase.secondsLeft, onCancel = onGiveUp)
+            }
 
-            is TimerPhase.Running -> ActiveSessionContent(
-                elapsedSeconds = phase.elapsedSeconds,
-                targetSeconds = phase.targetSeconds,
-                canFail = phase.canFail,
-                graceSecondsLeft = null,
+            is TimerPhase.Running -> SessionContent(
+                state = SessionUiState.Running(phase.elapsedSeconds, phase.targetSeconds, phase.canFail, phase.isFaceDown),
+                onPause = onPause,
+                onResume = onResume,
                 onGiveUp = onGiveUp,
                 onEndSession = onEndSession,
             )
 
-            is TimerPhase.GracePeriod -> ActiveSessionContent(
-                elapsedSeconds = phase.elapsedSeconds,
-                targetSeconds = phase.targetSeconds,
-                canFail = phase.canFail,
-                graceSecondsLeft = phase.graceSecondsLeft,
+            is TimerPhase.GracePeriod -> SessionContent(
+                state = SessionUiState.Grace(phase.elapsedSeconds, phase.targetSeconds, phase.graceSecondsLeft),
+                onPause = onPause,
+                onResume = onResume,
+                onGiveUp = onGiveUp,
+                onEndSession = onEndSession,
+            )
+
+            is TimerPhase.Paused -> SessionContent(
+                state = SessionUiState.Paused(phase.elapsedSeconds, phase.targetSeconds, phase.canFail),
+                onPause = onPause,
+                onResume = onResume,
                 onGiveUp = onGiveUp,
                 onEndSession = onEndSession,
             )
@@ -218,6 +248,7 @@ private sealed interface DurationChipItem {
 private fun SetupContent(
     overtimeEnabled: Boolean,
     dndEnabled: Boolean,
+    noPauseEnabled: Boolean,
     selectedCategory: SessionCategory,
     categories: List<SessionCategory>,
     presetMinutes: List<Int>,
@@ -226,6 +257,7 @@ private fun SetupContent(
     onPresetAdded: (Int) -> Unit,
     onOvertimeToggled: (Boolean) -> Unit,
     onDndToggled: (Boolean) -> Unit,
+    onNoPauseToggled: (Boolean) -> Unit,
     hasDndAccess: () -> Boolean,
     dndAccessSettingsIntent: () -> Intent,
     onPresetSelected: (Int) -> Unit,
@@ -254,7 +286,6 @@ private fun SetupContent(
         isCustomSelected = false
     }
 
-    val durationLabel = if (selectedMinutes != null) "$selectedMinutes mins" else "Select a duration"
     val endsAtLabel = selectedMinutes?.let { "Ends at ${formatEndTime(it * 60L)}" } ?: "Ends at --:--"
 
     val chipItems = remember(presetMinutes) {
@@ -270,17 +301,13 @@ private fun SetupContent(
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = "Focus session",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
+        ScreenTitle("Timer")
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
-        DurationRing(durationLabel = durationLabel, endsAtLabel = endsAtLabel)
+        DurationRing(selectedMinutes = selectedMinutes, endsAtLabel = endsAtLabel)
 
-        Spacer(modifier = Modifier.height(32.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             WithTooltip(
@@ -300,6 +327,15 @@ private fun SetupContent(
                     contentDescription = "Do Not Disturb while focused",
                     checked = dndEnabled,
                     onCheckedChange = handleDndToggle,
+                )
+            }
+
+            WithTooltip(tooltipText = "No pause: keep the timer running even when you lift your phone") {
+                SlashToggleIconButton(
+                    icon = Icons.Filled.Lock,
+                    contentDescription = "No pause mode",
+                    checked = noPauseEnabled,
+                    onCheckedChange = onNoPauseToggled,
                 )
             }
         }
@@ -446,28 +482,28 @@ private fun SetupContent(
     }
 }
 
-/** The circular border around the chosen duration and its computed end time — the screen's hero element. */
+/** The hero ring: the chosen duration (as a share of an hour) with its computed end time. */
 @Composable
-private fun DurationRing(durationLabel: String, endsAtLabel: String) {
-    Box(
-        modifier = Modifier
-            .size(220.dp)
-            .border(width = 4.dp, color = MaterialTheme.colorScheme.primary, shape = CircleShape)
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
+private fun DurationRing(selectedMinutes: Int?, endsAtLabel: String) {
+    FocusRing(
+        progress = ((selectedMinutes ?: 0) / 60f).coerceAtMost(1f),
+        modifier = Modifier.size(250.dp),
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = durationLabel,
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
+                text = selectedMinutes?.toString() ?: "--",
+                style = MaterialTheme.typography.displayLarge,
+                fontWeight = FontWeight.Black,
             )
-            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = if (selectedMinutes == 1) "min" else "mins",
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = endsAtLabel,
                 style = MaterialTheme.typography.bodyMedium,
-                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -571,6 +607,7 @@ private fun SlashToggleIconButton(
     modifier: Modifier = Modifier,
 ) {
     val tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+    val haloColor = MaterialTheme.colorScheme.background
 
     IconToggleButton(
         checked = checked,
@@ -584,6 +621,15 @@ private fun SlashToggleIconButton(
                     // Inset well short of the corners so the slash reads as a small mark
                     // over the glyph, not a bar spanning the whole touch target.
                     val inset = size.minDimension * 0.28f
+                    // A background-coloured halo first, so the slash stays visible over
+                    // filled glyphs (e.g. the lock) instead of vanishing into them.
+                    drawLine(
+                        color = haloColor,
+                        start = Offset(inset, size.height - inset),
+                        end = Offset(size.width - inset, inset),
+                        strokeWidth = 5.dp.toPx(),
+                        cap = StrokeCap.Round,
+                    )
                     drawLine(
                         color = tint,
                         start = Offset(inset, size.height - inset),
@@ -716,6 +762,8 @@ private fun WaitingToStartContent(
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        ScreenTitle("Timer")
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -723,40 +771,135 @@ private fun WaitingToStartContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
+            FocusRing(
+                progress = secondsLeft / FocusTimerEngine.DEFAULT_STARTUP_GRACE_PERIOD_SECONDS.toFloat(),
+                modifier = Modifier.size(250.dp),
+                animate = true,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$secondsLeft", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
+                    Text("seconds", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
             Text(
                 text = "Flip your phone face down to begin",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Text(
-                text = "$secondsLeft",
-                style = MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Bold,
-            )
         }
 
         BottomActionButton(
             label = "Cancel",
-            tooltipText = "Cancel before the session has even started \u2014 nothing is lost",
+            tooltipText = "Cancel before the session has even started — nothing is lost",
             onClick = onCancel,
         )
     }
 }
 
+/** Everything the in-session screen can be showing, flattened from the engine's phases. */
+private sealed interface SessionUiState {
+    val elapsedSeconds: Long
+    val targetSeconds: Long?
+    val canFail: Boolean
+
+    data class Running(
+        override val elapsedSeconds: Long,
+        override val targetSeconds: Long?,
+        override val canFail: Boolean,
+        val isFaceDown: Boolean,
+    ) : SessionUiState
+
+    data class Grace(
+        override val elapsedSeconds: Long,
+        override val targetSeconds: Long?,
+        val secondsLeft: Int,
+    ) : SessionUiState {
+        override val canFail: Boolean get() = true
+    }
+
+    data class Paused(
+        override val elapsedSeconds: Long,
+        override val targetSeconds: Long?,
+        override val canFail: Boolean,
+    ) : SessionUiState
+
+    /** Resume was tapped; waiting for the phone to go face down again. */
+    data class Resuming(val secondsLeft: Int) : SessionUiState {
+        override val elapsedSeconds: Long get() = 0
+        override val targetSeconds: Long? get() = null
+        override val canFail: Boolean get() = true
+    }
+}
+
+/**
+ * The in-session screen: one ring whose colour and content follow the state (running,
+ * overtime, grace countdown, paused, resuming), with Pause/Resume beside Give Up/End Session
+ * in a fixed bottom row so the buttons never jump around between states.
+ */
 @Composable
-private fun ActiveSessionContent(
-    elapsedSeconds: Long,
-    targetSeconds: Long?,
-    canFail: Boolean,
-    graceSecondsLeft: Int?,
+private fun SessionContent(
+    state: SessionUiState,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onGiveUp: () -> Unit,
     onEndSession: () -> Unit,
 ) {
     var showGiveUpConfirmation by rememberSaveable { mutableStateOf(false) }
+    // Resuming doesn't carry the session's own numbers — keep showing the last known ones.
+    var lastElapsed by remember { mutableStateOf(0L) }
+    var lastTarget by remember { mutableStateOf<Long?>(null) }
+    var lastCanFail by remember { mutableStateOf(true) }
+    if (state !is SessionUiState.Resuming) {
+        lastElapsed = state.elapsedSeconds
+        lastTarget = state.targetSeconds
+        lastCanFail = state.canFail
+    }
+    val elapsed = lastElapsed
+    val target = lastTarget
+    val canFail = lastCanFail
+    val inOvertime = target != null && elapsed >= target
+
+    val colors = MaterialTheme.colorScheme
+    val ringColor = when (state) {
+        is SessionUiState.Grace -> colors.error
+        is SessionUiState.Paused, is SessionUiState.Resuming -> colors.outline
+        is SessionUiState.Running -> if (inOvertime) colors.tertiary else colors.primary
+    }
+    val ringProgress = when (state) {
+        is SessionUiState.Grace -> state.secondsLeft / FocusTimerEngine.DEFAULT_GRACE_PERIOD_SECONDS.toFloat()
+        is SessionUiState.Resuming -> state.secondsLeft / FocusTimerEngine.DEFAULT_STARTUP_GRACE_PERIOD_SECONDS.toFloat()
+        else -> when {
+            target == null -> (elapsed % 3600) / 3600f
+            inOvertime -> 1f
+            else -> elapsed / target.toFloat()
+        }
+    }
+
+    val (bigText, smallText) = when (state) {
+        is SessionUiState.Grace -> "${state.secondsLeft}" to "fail in"
+        is SessionUiState.Resuming -> "${state.secondsLeft}" to "flip to resume"
+        else -> when {
+            target == null -> formatStopwatch(elapsed) to "elapsed"
+            inOvertime -> "+" + formatStopwatch(elapsed - target) to "overtime"
+            else -> formatStopwatch(target - elapsed) to "remaining"
+        }
+    }
+
+    val (headline, detail) = when (state) {
+        is SessionUiState.Grace -> "Keep focusing!" to "Put your phone back down to resume"
+        is SessionUiState.Paused -> "Paused" to "Picking up your phone won't count against you"
+        is SessionUiState.Resuming -> "Resuming" to "Flip your phone face down to carry on"
+        is SessionUiState.Running -> when {
+            !state.isFaceDown -> "Phone lifted" to "No pause mode is on — the timer keeps running"
+            target == null -> "Freehand" to "Picking your phone up ends the session"
+            inOvertime -> "Overtime" to "Picking your phone up ends the session"
+            else -> "Timer in progress" to "Ends at ${formatEndTime(target - elapsed)}"
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -764,6 +907,8 @@ private fun ActiveSessionContent(
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        ScreenTitle("Timer")
+
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -771,64 +916,109 @@ private fun ActiveSessionContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            if (graceSecondsLeft != null) {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = "Put your phone back down!",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                        Text(
-                            text = "$graceSecondsLeft",
-                            style = MaterialTheme.typography.displayLarge,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    }
+            FocusRing(
+                progress = ringProgress,
+                color = ringColor,
+                trackColor = ringColor.copy(alpha = 0.25f),
+                animate = state is SessionUiState.Running || state is SessionUiState.Grace,
+                modifier = Modifier.size(270.dp),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = bigText,
+                        style = if (bigText.length > 5) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
+                        fontWeight = FontWeight.Black,
+                    )
+                    Text(smallText, style = MaterialTheme.typography.titleMedium)
                 }
-                Spacer(modifier = Modifier.height(32.dp))
             }
 
-            Text(
-                text = formatStopwatch(elapsedSeconds),
-                style = MaterialTheme.typography.displayMedium,
-                fontWeight = FontWeight.Bold,
-            )
+            Spacer(modifier = Modifier.height(32.dp))
 
-            Spacer(modifier = Modifier.height(8.dp))
-
+            Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = when {
-                    targetSeconds == null -> "Freehand \u2014 picking your phone up ends the session"
-                    !canFail -> "Overtime \u2014 picking your phone up ends the session immediately"
-                    else -> "Ends at ${formatEndTime(targetSeconds - elapsedSeconds)}"
-                },
+                text = detail,
                 style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
 
-        BottomActionButton(
-            label = if (canFail) "Give Up" else "End Session",
-            tooltipText = if (canFail) {
-                "Abandon this session \u2014 it will not be logged"
-            } else {
-                "Stop now and log the time you've focused so far"
-            },
-            onClick = if (canFail) {
-                { showGiveUpConfirmation = true }
-            } else {
-                onEndSession
-            },
-            colors = if (canFail) {
-                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-            } else {
-                ButtonDefaults.buttonColors()
-            },
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            val isPaused = state is SessionUiState.Paused
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp),
+            ) {
+                WithTooltip(
+                    tooltipText = when (state) {
+                        is SessionUiState.Paused -> "Carry on — you'll be asked to flip your phone face down"
+                        is SessionUiState.Resuming -> "Stay paused"
+                        else -> "Freeze the timer without failing the session"
+                    },
+                ) {
+                    Button(
+                        onClick = if (isPaused) onResume else onPause,
+                        modifier = Modifier.fillMaxSize(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                            contentDescription = null,
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            when (state) {
+                                is SessionUiState.Paused -> "Resume"
+                                is SessionUiState.Resuming -> "Stay paused"
+                                else -> "Pause"
+                            },
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(56.dp),
+            ) {
+                WithTooltip(
+                    tooltipText = if (canFail) {
+                        "Abandon this session — it will not be logged"
+                    } else {
+                        "Stop now and log the time you've focused so far"
+                    },
+                ) {
+                    Button(
+                        onClick = if (canFail) {
+                            { showGiveUpConfirmation = true }
+                        } else {
+                            onEndSession
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                        colors = if (canFail) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError,
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        },
+                    ) {
+                        Text(if (canFail) "Give Up" else "End Session")
+                    }
+                }
+            }
+        }
     }
 
     if (showGiveUpConfirmation) {
@@ -1005,9 +1195,10 @@ private fun formatDurationLong(totalSeconds: Long): String {
 
 /** mm:ss stopwatch display for the active session. */
 private fun formatStopwatch(totalSeconds: Long): String {
-    val minutes = totalSeconds / 60
+    val hours = totalSeconds / 3600
+    val minutes = (totalSeconds % 3600) / 60
     val seconds = totalSeconds % 60
-    return "%02d:%02d".format(minutes, seconds)
+    return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%02d:%02d".format(minutes, seconds)
 }
 
 /** Wall-clock time-of-day [secondsFromNow] seconds from now, e.g. "3:45 PM". */

@@ -4,22 +4,35 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import dev.focusdown.app.MainActivity
+import dev.focusdown.app.data.backup.BackupManager
 import dev.focusdown.app.data.dnd.DoNotDisturbController
 import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.sensor.OrientationSensorSource
+import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -29,9 +42,8 @@ import kotlinx.coroutines.launch
  * keeps running with the screen off or the app backgrounded, and only stops itself once
  * the session reaches [TimerPhase.Idle].
  *
- * Also bound: the Home screen's ViewModel binds to it while visible to observe [engine]'s
- * phase directly and forward user actions, but being *started* independently of that
- * binding is what lets a session outlive the UI going away.
+ * Also responsible for the side effects of a session: Do Not Disturb, the "timer finished"
+ * sound/vibration, recording completed sessions, and the optional auto-backup.
  */
 class FocusForegroundService : LifecycleService() {
 
@@ -44,12 +56,16 @@ class FocusForegroundService : LifecycleService() {
     private val orientationSource by lazy { OrientationSensorSource(this) }
     private val dndController by lazy { DoNotDisturbController(this) }
     private val repository by lazy { SessionRepository(AppDatabase.getInstance(this)) }
+    private val settingsRepository by lazy { SettingsRepository(this) }
+    private val backupManager by lazy { BackupManager(this) }
 
     val engine: FocusTimerEngine by lazy {
         FocusTimerEngine(scope = lifecycleScope, orientationFlow = orientationSource.observe())
     }
 
-    private var dndEnabledForSession = false
+    private var activeConfig: SessionConfig? = null
+    /** So the "timer finished" alert fires once per session, even with overtime. */
+    private var alertedForTarget = false
 
     override fun onCreate() {
         super.onCreate()
@@ -67,7 +83,8 @@ class FocusForegroundService : LifecycleService() {
     /** Starts a session. The caller is expected to have already started this service in
      * the foreground — see `HomeViewModel` — so the run survives the Activity going away. */
     fun start(config: SessionConfig, category: SessionCategory) {
-        dndEnabledForSession = config.dndEnabled
+        activeConfig = config
+        alertedForTarget = false
         engine.start(config, category)
     }
 
@@ -75,36 +92,93 @@ class FocusForegroundService : LifecycleService() {
 
     fun endSession() = engine.endSession()
 
+    fun pause() = engine.pause()
+
+    fun resume() = engine.resume()
+
     private fun onPhaseChanged(phase: TimerPhase) {
+        val dndForSession = activeConfig?.dndEnabled == true
         when (phase) {
             is TimerPhase.Idle -> {
-                if (dndEnabledForSession) dndController.restore()
+                if (dndForSession) dndController.restore()
+                activeConfig = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
 
             is TimerPhase.Failed -> {
-                if (dndEnabledForSession) dndController.restore()
+                if (dndForSession) dndController.restore()
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                // Deliberately not recorded: a failed run is defined as "not logged" —
-                // see FocusTimerEngine's docs on canFail.
+                // Deliberately not recorded: a failed run is defined as "not logged".
             }
 
             is TimerPhase.Completed -> {
-                if (dndEnabledForSession) dndController.restore()
+                if (dndForSession) dndController.restore()
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                lifecycleScope.launch { repository.recordSession(phase.result) }
-                // Stays alive (but not foreground) until the result screen is dismissed —
-                // that dismissal calls giveUp(), landing in the Idle branch above, which is
-                // what actually stops the service.
+                val target = activeConfig?.targetSeconds
+                if (target != null && phase.result.focusedSeconds >= target) alertTargetReached()
+                lifecycleScope.launch {
+                    repository.recordSession(phase.result)
+                    runAutoBackup()
+                }
+                // Stays alive (but not foreground) until the result dialog is dismissed —
+                // that dismissal calls giveUp(), landing in the Idle branch above.
             }
 
             else -> {
-                if (dndEnabledForSession) dndController.enable()
+                if (dndForSession) dndController.enable()
+                if (phase is TimerPhase.Running && phase.targetSeconds != null &&
+                    phase.elapsedSeconds >= phase.targetSeconds
+                ) {
+                    alertTargetReached() // overtime: target reached but still counting
+                }
                 startForeground(NOTIFICATION_ID, buildNotification(phase))
             }
         }
     }
+
+    // ---- "Timer finished" alert --------------------------------------------------------
+
+    private fun alertTargetReached() {
+        if (alertedForTarget) return
+        alertedForTarget = true
+        lifecycleScope.launch {
+            val settings = settingsRepository.settings.first()
+            if (settings.vibrate) vibrate()
+            if (settings.playSound) playTone(settings.alarmToneUri)
+        }
+    }
+
+    private fun vibrate() {
+        val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java).defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+        }
+        vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 300, 150, 300, 150, 500), -1))
+    }
+
+    private suspend fun playTone(uriString: String?) {
+        val uri = uriString?.let(Uri::parse) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val ringtone: Ringtone = RingtoneManager.getRingtone(this, uri) ?: return
+        ringtone.audioAttributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        ringtone.play()
+        // Alarm-type tones can loop; cap the alert so it's a chime, not an alarm clock.
+        delay(MAX_TONE_MILLIS)
+        if (ringtone.isPlaying) ringtone.stop()
+    }
+
+    private suspend fun runAutoBackup() {
+        val folder = settingsRepository.settings.first().autoBackupFolderUri ?: return
+        runCatching { backupManager.backupToFolder(Uri.parse(folder)) }
+            .onFailure { Log.w(TAG, "Auto-backup failed", it) }
+    }
+
+    // ---- Notification ----------------------------------------------------------------
 
     private fun buildNotification(phase: TimerPhase): Notification {
         val (title, text) = notificationContent(phase)
@@ -115,28 +189,51 @@ class FocusForegroundService : LifecycleService() {
             PendingIntent.FLAG_IMMUTABLE,
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm) // placeholder until a custom app icon exists
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+
+        progressOf(phase)?.let { builder.setProgress(100, it, false) }
+        return builder.build()
+    }
+
+    private fun progressOf(phase: TimerPhase): Int? {
+        val (elapsed, target) = when (phase) {
+            is TimerPhase.Running -> phase.elapsedSeconds to phase.targetSeconds
+            is TimerPhase.GracePeriod -> phase.elapsedSeconds to phase.targetSeconds
+            is TimerPhase.Paused -> phase.elapsedSeconds to phase.targetSeconds
+            else -> return null
+        }
+        if (target == null || target == 0L) return null
+        return ((elapsed * 100) / target).toInt().coerceIn(0, 100)
     }
 
     private fun notificationContent(phase: TimerPhase): Pair<String, String> = when (phase) {
-        is TimerPhase.WaitingToStart -> "Get ready" to "Flip your phone face down within ${phase.secondsLeft}s"
-        is TimerPhase.Running -> "Focusing" to formatStopwatch(phase.elapsedSeconds)
-        is TimerPhase.GracePeriod -> "Phone picked up" to "Put it back down within ${phase.graceSecondsLeft}s"
+        is TimerPhase.WaitingToStart ->
+            (if (phase.isResuming) "Resuming" else "Get ready") to "Flip your phone face down within ${phase.secondsLeft}s"
+        is TimerPhase.Running -> when {
+            !phase.isFaceDown -> "Focusing (phone lifted)" to formatStopwatch(phase.elapsedSeconds)
+            phase.targetSeconds != null && phase.elapsedSeconds >= phase.targetSeconds ->
+                "Overtime" to formatStopwatch(phase.elapsedSeconds)
+            else -> "Focusing…" to formatStopwatch(phase.elapsedSeconds)
+        }
+        is TimerPhase.GracePeriod -> "Put the phone down!" to "Session fails in ${phase.graceSecondsLeft}s"
+        is TimerPhase.Paused -> "Paused" to formatStopwatch(phase.elapsedSeconds)
         else -> "Focus session" to "" // Idle/Failed/Completed never reach here; see onPhaseChanged.
     }
 
     private fun formatStopwatch(totalSeconds: Long): String {
-        val minutes = totalSeconds / 60
+        val hours = totalSeconds / 3600
+        val minutes = (totalSeconds % 3600) / 60
         val seconds = totalSeconds % 60
-        return "%02d:%02d elapsed".format(minutes, seconds)
+        return if (hours > 0) "%d:%02d:%02d elapsed".format(hours, minutes, seconds)
+        else "%02d:%02d elapsed".format(minutes, seconds)
     }
 
     private fun createNotificationChannel() {
@@ -153,7 +250,9 @@ class FocusForegroundService : LifecycleService() {
     }
 
     private companion object {
+        const val TAG = "FocusService"
         const val CHANNEL_ID = "focus_session"
         const val NOTIFICATION_ID = 1001
+        const val MAX_TONE_MILLIS = 6_000L
     }
 }

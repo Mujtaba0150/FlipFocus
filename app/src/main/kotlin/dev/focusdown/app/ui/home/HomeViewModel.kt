@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import dev.focusdown.app.data.dnd.DoNotDisturbController
 import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.repository.SessionRepository
+import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionConfig
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -44,6 +46,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private val dndController = DoNotDisturbController(application)
     private val repository = SessionRepository(AppDatabase.getInstance(application))
+    private val settingsRepository = SettingsRepository(application)
 
     private var serviceBinder: FocusForegroundService.LocalBinder? = null
     private var phaseCollectionJob: Job? = null
@@ -67,11 +70,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private val mutableOvertimeEnabled = MutableStateFlow(false)
-    val overtimeEnabled: StateFlow<Boolean> = mutableOvertimeEnabled.asStateFlow()
+    // Overtime / DND / no-pause live in Settings, so the home toggles and the Timer options
+    // screen are the same switch, and the choice survives restarts.
+    private val settings = settingsRepository.settings.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.Eagerly,
+        initialValue = null,
+    )
 
-    private val mutableDndEnabled = MutableStateFlow(false)
-    val dndEnabled: StateFlow<Boolean> = mutableDndEnabled.asStateFlow()
+    val overtimeEnabled: StateFlow<Boolean> = settingsFlag { it.overtimeEnabled }
+    val dndEnabled: StateFlow<Boolean> = settingsFlag { it.dndEnabled }
+    val noPauseEnabled: StateFlow<Boolean> = settingsFlag { it.noPauseEnabled }
+
+    private fun settingsFlag(read: (dev.focusdown.app.data.settings.AppSettings) -> Boolean): StateFlow<Boolean> =
+        settings.map { it?.let(read) ?: false }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val mutableSelectedCategory = MutableStateFlow(DefaultCategories.FOCUS)
     val selectedCategory: StateFlow<SessionCategory> = mutableSelectedCategory.asStateFlow()
@@ -120,11 +133,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setOvertimeEnabled(enabled: Boolean) {
-        mutableOvertimeEnabled.value = enabled
+        viewModelScope.launch { settingsRepository.update { it.copy(overtimeEnabled = enabled) } }
     }
 
     fun setDndEnabled(enabled: Boolean) {
-        mutableDndEnabled.value = enabled
+        viewModelScope.launch { settingsRepository.update { it.copy(dndEnabled = enabled) } }
+    }
+
+    fun setNoPauseEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.update { it.copy(noPauseEnabled = enabled) } }
     }
 
     /** Whether the person has granted this app the special "Notification policy access" DND needs. */
@@ -139,7 +156,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startFreehand() {
         startService(
-            config = SessionConfig(targetSeconds = null, overtimeEnabled = false, dndEnabled = dndEnabled.value),
+            config = SessionConfig(
+                targetSeconds = null,
+                overtimeEnabled = false,
+                dndEnabled = dndEnabled.value,
+                noPauseEnabled = noPauseEnabled.value,
+            ),
         )
     }
 
@@ -149,6 +171,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 targetSeconds = targetSeconds,
                 overtimeEnabled = overtimeEnabled.value,
                 dndEnabled = dndEnabled.value,
+                noPauseEnabled = noPauseEnabled.value,
             ),
         )
     }
@@ -185,6 +208,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Abandons an in-progress session — nothing gets logged. */
     fun giveUp() {
         serviceBinder?.service?.giveUp()
+    }
+
+    fun pause() {
+        serviceBinder?.service?.pause()
+    }
+
+    fun resume() {
+        serviceBinder?.service?.resume()
     }
 
     /** Ends an in-progress (overtime/freehand) session now and logs the accumulated time. */

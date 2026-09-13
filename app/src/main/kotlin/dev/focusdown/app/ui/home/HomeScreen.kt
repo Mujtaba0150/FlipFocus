@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +60,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -295,17 +298,10 @@ private fun SetupContent(
     val firstChipRow = chipItems.take(splitIndex)
     val secondChipRow = chipItems.drop(splitIndex)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ScreenTitle("Timer")
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        DurationRing(selectedMinutes = selectedMinutes, endsAtLabel = endsAtLabel)
+    // Hero (ring + mode toggles) and controls (durations, categories, start) are laid out
+    // top-to-bottom in portrait and side by side in landscape, where stacking them clips.
+    val heroBlock: @Composable (Dp) -> Unit = { ringSize ->
+        DurationRing(selectedMinutes = selectedMinutes, endsAtLabel = endsAtLabel, ringSize = ringSize)
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -339,9 +335,9 @@ private fun SetupContent(
                 )
             }
         }
+    }
 
-        Spacer(modifier = Modifier.weight(1f))
-
+    val controlsBlock: @Composable (Dp) -> Unit = { groupGap ->
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -365,7 +361,7 @@ private fun SetupContent(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(groupGap))
 
         CategoryRow(
             categories = categories,
@@ -374,7 +370,7 @@ private fun SetupContent(
             onAddCategory = { showAddCategoryDialog = true },
         )
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(groupGap))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -412,6 +408,44 @@ private fun SetupContent(
                         Icon(Icons.Filled.AllInclusive, contentDescription = "Start freehand")
                     }
                 }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight) {
+            val ringSize = (maxHeight - 90.dp).coerceIn(140.dp, 250.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    heroBlock(ringSize)
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    controlsBlock(12.dp)
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ScreenTitle("Timer")
+                Spacer(modifier = Modifier.height(16.dp))
+                heroBlock(250.dp)
+                Spacer(modifier = Modifier.weight(1f))
+                controlsBlock(24.dp)
             }
         }
     }
@@ -484,25 +518,27 @@ private fun SetupContent(
 
 /** The hero ring: the chosen duration (as a share of an hour) with its computed end time. */
 @Composable
-private fun DurationRing(selectedMinutes: Int?, endsAtLabel: String) {
+private fun DurationRing(selectedMinutes: Int?, endsAtLabel: String, ringSize: Dp = 250.dp) {
     FocusRing(
         progress = ((selectedMinutes ?: 0) / 60f).coerceAtMost(1f),
-        modifier = Modifier.size(250.dp),
+        modifier = Modifier.size(ringSize),
     ) {
+        // Small rings (landscape) get smaller text so it stays inside the circle.
+        val compact = ringSize < 220.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 text = selectedMinutes?.toString() ?: "--",
-                style = MaterialTheme.typography.displayLarge,
+                style = if (compact) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
                 fontWeight = FontWeight.Black,
             )
             Text(
                 text = if (selectedMinutes == 1) "min" else "mins",
-                style = MaterialTheme.typography.titleMedium,
+                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(if (compact) 2.dp else 6.dp))
             Text(
                 text = endsAtLabel,
-                style = MaterialTheme.typography.bodyMedium,
+                style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -756,24 +792,12 @@ private fun WaitingToStartContent(
     secondsLeft: Int,
     onCancel: () -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ScreenTitle("Timer")
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
+    SessionLayout(
+        portraitRingSize = 250.dp,
+        ring = { size ->
             FocusRing(
                 progress = secondsLeft / FocusTimerEngine.DEFAULT_STARTUP_GRACE_PERIOD_SECONDS.toFloat(),
-                modifier = Modifier.size(250.dp),
+                modifier = Modifier.size(size),
                 animate = true,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -781,22 +805,79 @@ private fun WaitingToStartContent(
                     Text("seconds", style = MaterialTheme.typography.titleMedium)
                 }
             }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
+        },
+        message = {
             Text(
                 text = "Flip your phone face down to begin",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-        }
+        },
+        actions = {
+            BottomActionButton(
+                label = "Cancel",
+                tooltipText = "Cancel before the session has even started \u2014 nothing is lost",
+                onClick = onCancel,
+            )
+        },
+    )
+}
 
-        BottomActionButton(
-            label = "Cancel",
-            tooltipText = "Cancel before the session has even started — nothing is lost",
-            onClick = onCancel,
-        )
+/**
+ * Shared frame for the waiting and in-session screens: ring, then message, then the action
+ * buttons pinned to the bottom in portrait; ring on the left and message + actions on the
+ * right in landscape, where a stacked layout doesn't fit.
+ */
+@Composable
+private fun SessionLayout(
+    portraitRingSize: Dp,
+    ring: @Composable (Dp) -> Unit,
+    message: @Composable () -> Unit,
+    actions: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        if (maxWidth > maxHeight) {
+            val ringSize = (maxHeight - 48.dp).coerceIn(140.dp, portraitRingSize)
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(24.dp),
+            ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) { ring(ringSize) }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    message()
+                    Spacer(modifier = Modifier.height(24.dp))
+                    actions()
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                ScreenTitle("Timer")
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    ring(portraitRingSize)
+                    Spacer(modifier = Modifier.height(32.dp))
+                    message()
+                }
+                actions()
+            }
+        }
     }
 }
 
@@ -901,27 +982,15 @@ private fun SessionContent(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        ScreenTitle("Timer")
-
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
+    SessionLayout(
+        portraitRingSize = 270.dp,
+        ring = { size ->
             FocusRing(
                 progress = ringProgress,
                 color = ringColor,
                 trackColor = ringColor.copy(alpha = 0.25f),
                 animate = state is SessionUiState.Running || state is SessionUiState.Grace,
-                modifier = Modifier.size(270.dp),
+                modifier = Modifier.size(size),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
@@ -932,9 +1001,8 @@ private fun SessionContent(
                     Text(smallText, style = MaterialTheme.typography.titleMedium)
                 }
             }
-
-            Spacer(modifier = Modifier.height(32.dp))
-
+        },
+        message = {
             Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -943,83 +1011,84 @@ private fun SessionContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            val isPaused = state is SessionUiState.Paused
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp),
+        },
+        actions = {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                WithTooltip(
-                    tooltipText = when (state) {
-                        is SessionUiState.Paused -> "Carry on — you'll be asked to flip your phone face down"
-                        is SessionUiState.Resuming -> "Stay paused"
-                        else -> "Freeze the timer without failing the session"
-                    },
+                val isPaused = state is SessionUiState.Paused
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
                 ) {
-                    Button(
-                        onClick = if (isPaused) onResume else onPause,
-                        modifier = Modifier.fillMaxSize(),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        ),
-                    ) {
-                        Icon(
-                            imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            contentDescription = null,
-                        )
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text(
-                            when (state) {
-                                is SessionUiState.Paused -> "Resume"
-                                is SessionUiState.Resuming -> "Stay paused"
-                                else -> "Pause"
-                            },
-                        )
-                    }
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(56.dp),
-            ) {
-                WithTooltip(
-                    tooltipText = if (canFail) {
-                        "Abandon this session — it will not be logged"
-                    } else {
-                        "Stop now and log the time you've focused so far"
-                    },
-                ) {
-                    Button(
-                        onClick = if (canFail) {
-                            { showGiveUpConfirmation = true }
-                        } else {
-                            onEndSession
+                    WithTooltip(
+                        tooltipText = when (state) {
+                            is SessionUiState.Paused -> "Carry on — you'll be asked to flip your phone face down"
+                            is SessionUiState.Resuming -> "Stay paused"
+                            else -> "Freeze the timer without failing the session"
                         },
-                        modifier = Modifier.fillMaxSize(),
-                        colors = if (canFail) {
-                            ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError,
+                    ) {
+                        Button(
+                            onClick = if (isPaused) onResume else onPause,
+                            modifier = Modifier.fillMaxSize(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
+                        ) {
+                            Icon(
+                                imageVector = if (isPaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = null,
                             )
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text(
+                                when (state) {
+                                    is SessionUiState.Paused -> "Resume"
+                                    is SessionUiState.Resuming -> "Stay paused"
+                                    else -> "Pause"
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(56.dp),
+                ) {
+                    WithTooltip(
+                        tooltipText = if (canFail) {
+                            "Abandon this session — it will not be logged"
                         } else {
-                            ButtonDefaults.buttonColors()
+                            "Stop now and log the time you've focused so far"
                         },
                     ) {
-                        Text(if (canFail) "Give Up" else "End Session")
+                        Button(
+                            onClick = if (canFail) {
+                                { showGiveUpConfirmation = true }
+                            } else {
+                                onEndSession
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                            colors = if (canFail) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError,
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                        ) {
+                            Text(if (canFail) "Give Up" else "End Session")
+                        }
                     }
                 }
             }
-        }
-    }
+        },
+    )
 
     if (showGiveUpConfirmation) {
         AlertDialog(

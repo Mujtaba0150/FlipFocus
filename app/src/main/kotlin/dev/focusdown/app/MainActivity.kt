@@ -1,6 +1,7 @@
 package dev.focusdown.app
 
 import android.Manifest
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -24,6 +28,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.focusdown.app.data.settings.SettingsRepository
@@ -97,11 +104,14 @@ private fun AppScaffold() {
         phase is TimerPhase.Paused
     if (sessionActive && selectedTab != AppTab.TIMER) selectedTab = AppTab.TIMER
 
+    // Landscape: a side rail instead of a bottom bar, so the bar doesn't eat a fifth of the height.
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         bottomBar = {
             AnimatedVisibility(
-                visible = !sessionActive,
+                visible = !sessionActive && !landscape,
                 enter = slideInVertically { it },
                 exit = slideOutVertically { it },
             ) {
@@ -120,14 +130,36 @@ private fun AppScaffold() {
             }
         },
     ) { innerPadding ->
-        val contentModifier = Modifier
-            .padding(innerPadding)
-            .fillMaxSize()
+        Row(
+            modifier = Modifier
+                .padding(innerPadding)
+                .fillMaxSize(),
+        ) {
+            if (landscape && !sessionActive) {
+                NavigationRail(modifier = Modifier.fillMaxHeight()) {
+                    Spacer(modifier = Modifier.weight(1f))
+                    AppTab.entries.forEach { tab ->
+                        NavigationRailItem(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            icon = {
+                                Icon(if (selectedTab == tab) tab.selectedIcon else tab.icon, contentDescription = null)
+                            },
+                            label = { Text(tab.label) },
+                        )
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
 
-        when (selectedTab) {
-            AppTab.TIMER -> HomeRoute(modifier = contentModifier, viewModel = homeViewModel)
-            AppTab.STATS -> StatsRoute(modifier = contentModifier)
-            AppTab.SETTINGS -> SettingsRoute(modifier = contentModifier)
+            val contentModifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+            when (selectedTab) {
+                AppTab.TIMER -> HomeRoute(modifier = contentModifier, viewModel = homeViewModel)
+                AppTab.STATS -> StatsRoute(modifier = contentModifier)
+                AppTab.SETTINGS -> SettingsRoute(modifier = contentModifier)
+            }
         }
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -73,6 +74,7 @@ import dev.focusdown.app.ui.components.SubPageHeader
 import dev.focusdown.app.ui.components.formatDurationShort
 import java.time.DayOfWeek
 import java.time.Instant
+import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -153,12 +155,15 @@ private fun StatsOverview(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 HeroStat(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Filled.LocalFireDepartment,
                     value = "${summary.currentStreakDays}",
-                    label = if (summary.currentStreakDays == 1) "Day streak" else "Day streak",
+                    label = "Day streak",
                     footnote = "Best: ${summary.bestStreakDays}",
                     container = MaterialTheme.colorScheme.primaryContainer,
                     content = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -168,7 +173,7 @@ private fun StatsOverview(
                     icon = Icons.Filled.Today,
                     value = formatDurationShort(summary.todaySeconds),
                     label = "Today",
-                    footnote = null,
+                    footnote = "This week: ${formatDurationShort(summary.thisWeekSeconds)}",
                     container = MaterialTheme.colorScheme.secondaryContainer,
                     content = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
@@ -176,13 +181,16 @@ private fun StatsOverview(
         }
 
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 HeroStat(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Filled.CalendarMonth,
                     value = formatDurationShort(summary.thisMonthSeconds),
                     label = "This month",
-                    footnote = null,
+                    footnote = "Daily avg: ${formatDurationShort(summary.thisMonthSeconds / LocalDate.now().dayOfMonth)}",
                     container = MaterialTheme.colorScheme.tertiaryContainer,
                     content = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -250,11 +258,13 @@ private fun HeroStat(
     icon: ImageVector,
     value: String,
     label: String,
-    footnote: String?,
+    footnote: String,
     container: Color,
     content: Color,
 ) {
-    Surface(modifier = modifier, shape = RoundedCornerShape(28.dp), color = container, contentColor = content) {
+    // Every card has the same three single-line texts, and fills the row's height, so all
+    // four cards are exactly the same size whatever their numbers are.
+    Surface(modifier = modifier.fillMaxHeight(), shape = RoundedCornerShape(28.dp), color = container, contentColor = content) {
         Column(modifier = Modifier.padding(20.dp)) {
             Box(
                 modifier = Modifier
@@ -273,10 +283,14 @@ private fun HeroStat(
                 fontStyle = FontStyle.Italic,
                 maxLines = 1,
             )
-            Text(label, style = MaterialTheme.typography.titleMedium)
-            if (footnote != null) {
-                Text(footnote, style = MaterialTheme.typography.bodySmall, color = content.copy(alpha = 0.75f))
-            }
+            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                footnote,
+                style = MaterialTheme.typography.bodySmall,
+                color = content.copy(alpha = 0.75f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -477,16 +491,32 @@ private fun Insights(summary: StatsSummary) {
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 row.forEach { (label, value) ->
                     Surface(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight(),
                         shape = RoundedCornerShape(20.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
-                            Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                value,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
                         }
                     }
                 }

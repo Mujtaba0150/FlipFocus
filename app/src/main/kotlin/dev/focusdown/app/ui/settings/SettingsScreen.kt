@@ -56,14 +56,8 @@ import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -76,6 +70,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.focusdown.app.ui.theme.LocalRingSettings
+import dev.focusdown.app.data.settings.RingSettings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -120,6 +125,12 @@ fun SettingsRoute(
     BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
     val back = { page = SettingsPage.MAIN }
 
+    // Appearance manages its own scrolling so its live preview can stay pinned on screen.
+    if (page == SettingsPage.APPEARANCE) {
+        AppearancePage(current, viewModel, back, modifier)
+        return
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 32.dp),
@@ -128,7 +139,7 @@ fun SettingsRoute(
             when (page) {
                 SettingsPage.MAIN -> MainPage(onNavigate = { page = it })
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
-                SettingsPage.APPEARANCE -> AppearancePage(current, viewModel, back)
+                SettingsPage.APPEARANCE -> Unit // handled above
                 SettingsPage.DATA -> DataPage(current, viewModel, back)
                 SettingsPage.CREDITS -> CreditsPage(back)
             }
@@ -262,176 +273,469 @@ private fun Context.toneTitle(uri: String?): String {
 
 // ---- Appearance -------------------------------------------------------------------------
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private enum class AppearanceTab(val label: String, val icon: ImageVector) {
+    THEME("Theme", Icons.Filled.DarkMode),
+    COLOURS("Colours", Icons.Filled.Palette),
+    RING("Ring", Icons.Filled.AllInclusive),
+}
+
+/**
+ * Appearance is built around a pinned live preview: the header, preview and tab switcher
+ * never scroll, only the controls of the selected tab do — so every change is visible the
+ * moment it's made, without scrolling back up.
+ */
 @Composable
-private fun AppearancePage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
-    val ring = settings.ring
-    val customColorActive = !settings.useDynamicColor || !supportsDynamicColor
+private fun AppearancePage(
+    settings: AppSettings,
+    viewModel: SettingsViewModel,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var tab by rememberSaveable { mutableStateOf(AppearanceTab.THEME) }
+    var confirmReset by remember { mutableStateOf(false) }
+    // Sliders reshape this draft live while dragging (only saved on release), and the preview
+    // draws from it — so the ring visibly changes under your finger.
+    var ringDraft by remember(settings.ring) { mutableStateOf(settings.ring) }
 
-    Column {
-        SubPageHeader("Appearance", "Settings", onBack)
-
-        Spacer(modifier = Modifier.height(16.dp))
-        AppearancePreview()
-
-        SectionLabel("Theme")
-        SettingsGroup {
-            Column(modifier = Modifier.padding(16.dp)) {
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    val modes = ThemeMode.entries
-                    modes.forEachIndexed { index, mode ->
-                        SegmentedButton(
-                            selected = settings.themeMode == mode,
-                            onClick = { viewModel.update { it.copy(themeMode = mode) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, modes.size),
-                        ) {
-                            Text(mode.name.lowercase().replaceFirstChar { it.uppercase() })
-                        }
-                    }
-                }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FilledTonalIconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
-            SwitchRow(Icons.Filled.DarkMode, "Pure black (AMOLED)", "True black backgrounds in dark mode", settings.pureBlack) { on ->
-                viewModel.update { it.copy(pureBlack = on) }
-            }
-        }
-
-        SectionLabel("Colours")
-        SettingsGroup {
-            SwitchRow(
-                icon = Icons.Filled.Wallpaper,
-                title = "Material You",
-                subtitle = if (supportsDynamicColor) "Use colours from your wallpaper" else "Needs Android 12 or newer",
-                checked = settings.useDynamicColor && supportsDynamicColor,
-                enabled = supportsDynamicColor,
-            ) { on -> viewModel.update { it.copy(useDynamicColor = on) } }
-
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    // Dimmed (but still usable) while Material You is in charge of colours.
-                    .alpha(if (customColorActive) 1f else 0.55f),
-            ) {
-                Text("Accent colour", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(12.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    AppSettings.PRESET_SEED_COLORS.forEach { argb ->
-                        ColorSwatch(
-                            color = Color(argb),
-                            selected = customColorActive && settings.seedColor == argb,
-                            // Always tappable: picking a colour is how you leave Material You.
-                            enabled = true,
-                        ) { viewModel.update { it.copy(seedColor = argb, useDynamicColor = false) } }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-                Text("Custom hue", style = MaterialTheme.typography.bodyMedium)
-                HueSlider(
-                    seedColor = settings.seedColor,
-                    enabled = true,
-                    onHuePicked = { argb -> viewModel.update { it.copy(seedColor = argb, useDynamicColor = false) } },
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-                Text("Palette style", style = MaterialTheme.typography.bodyMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PaletteStyleOption.entries.forEach { style ->
-                        FilterChip(
-                            selected = settings.paletteStyle == style,
-                            onClick = { viewModel.update { it.copy(paletteStyle = style, useDynamicColor = false) } },
-                            label = { Text(style.label) },
-                        )
-                    }
-                }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                "Appearance",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = { confirmReset = true }) {
+                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Reset")
             }
         }
 
-        SectionLabel("Ring")
-        SettingsGroup {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Text("Style", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                    val styles = RingStyle.entries
-                    styles.forEachIndexed { index, style ->
-                        SegmentedButton(
-                            selected = ring.style == style,
-                            onClick = { viewModel.updateRing { it.copy(style = style) } },
-                            shape = SegmentedButtonDefaults.itemShape(index, styles.size),
-                        ) {
-                            Text(style.name.lowercase().replaceFirstChar { it.uppercase() })
-                        }
-                    }
-                }
+        CompositionLocalProvider(LocalRingSettings provides ringDraft) { AppearancePreview() }
 
-                LabeledSlider("Thickness", ring.thickness, 3f..20f, "${ring.thickness.roundToInt()} dp") { v ->
-                    viewModel.updateRing { it.copy(thickness = v) }
-                }
-                if (ring.style == RingStyle.WAVY) {
-                    LabeledSlider("Wave height", ring.waveAmplitude, 1f..8f, "${ring.waveAmplitude.roundToInt()} dp") { v ->
-                        viewModel.updateRing { it.copy(waveAmplitude = v) }
-                    }
-                    LabeledSlider("Waves", ring.waveCount.toFloat(), 6f..30f, "${ring.waveCount}", steps = 23) { v ->
-                        viewModel.updateRing { it.copy(waveCount = v.roundToInt()) }
-                    }
-                }
-            }
-            SwitchRow(Icons.Filled.AllInclusive, "Show track", "Faint ring behind the progress", ring.showTrack) { on ->
-                viewModel.updateRing { it.copy(showTrack = on) }
-            }
-            SwitchRow(
-                icon = Icons.Filled.AutoAwesome,
-                title = "Animate wave",
-                subtitle = "Let the wave drift while a session runs",
-                checked = ring.animate,
-                enabled = ring.style == RingStyle.WAVY,
-            ) { on -> viewModel.updateRing { it.copy(animate = on) } }
-        }
+        Spacer(modifier = Modifier.height(12.dp))
+        PillTabs(selected = tab, onSelect = { tab = it })
+        Spacer(modifier = Modifier.height(4.dp))
 
-        Spacer(modifier = Modifier.height(20.dp))
-        OutlinedButton(onClick = viewModel::resetAppearance, modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.Restore, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Reset appearance")
+        // One scroll state per tab, so switching tabs starts each at its own position
+        // instead of inheriting the previous tab's offset.
+        val scrollStates = AppearanceTab.entries.associateWith { rememberScrollState() }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(scrollStates.getValue(tab))
+                .padding(bottom = 24.dp),
+        ) {
+            when (tab) {
+                AppearanceTab.THEME -> ThemeTab(settings, viewModel)
+                AppearanceTab.COLOURS -> ColoursTab(settings, viewModel)
+                AppearanceTab.RING -> RingTab(ringDraft, viewModel, onDraft = { change -> ringDraft = change(ringDraft) })
+            }
         }
+    }
+
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("Reset appearance?") },
+            text = { Text("Theme, colours and ring style go back to their defaults. Your data isn't affected.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    viewModel.resetAppearance()
+                }) { Text("Reset") }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+        )
     }
 }
 
-/** Live preview: the ring as it'll look, plus the palette it's drawn from. */
+/** A miniature of the real app — ring, button, chip, switch and palette — drawn with the live theme. */
 @Composable
 private fun AppearancePreview() {
     val scheme = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(28.dp), color = scheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            FocusRing(progress = 0.62f, animate = true, modifier = Modifier.size(140.dp)) {
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = scheme.background,
+        border = androidx.compose.foundation.BorderStroke(1.dp, scheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            FocusRing(progress = 0.62f, animate = true, modifier = Modifier.size(128.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("25", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
-                    Text("mins", style = MaterialTheme.typography.labelLarge)
+                    Text("mins", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            Spacer(modifier = Modifier.width(20.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(
-                    "Primary" to scheme.primary,
-                    "Secondary" to scheme.secondaryContainer,
-                    "Tertiary" to scheme.tertiaryContainer,
-                    "Surface" to scheme.surfaceContainerHighest,
-                ).forEach { (label, color) ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+            Spacer(modifier = Modifier.width(16.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = CircleShape,
+                    color = scheme.primary,
+                    contentColor = scheme.onPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(40.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) { Text("Start", style = MaterialTheme.typography.labelLarge) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(shape = RoundedCornerShape(8.dp), color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer) {
+                        Text("Focus", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                    Spacer(modifier = Modifier.weight(1f))
+                    androidx.compose.material3.Switch(checked = true, onCheckedChange = null)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(scheme.primary, scheme.secondary, scheme.tertiary, scheme.surfaceContainerHighest).forEach { color ->
                         Box(
                             modifier = Modifier
-                                .size(22.dp)
+                                .size(18.dp)
                                 .clip(CircleShape)
                                 .background(color)
                                 .border(1.dp, scheme.outlineVariant, CircleShape),
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(label, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PillTabs(selected: AppearanceTab, onSelect: (AppearanceTab) -> Unit) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(4.dp)) {
+            AppearanceTab.entries.forEach { tab ->
+                val isSelected = tab == selected
+                Surface(
+                    onClick = { onSelect(tab) },
+                    shape = CircleShape,
+                    color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                    contentColor = if (isSelected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(tab.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// -- Theme tab
+
+@Composable
+private fun ThemeTab(settings: AppSettings, viewModel: SettingsViewModel) {
+    SectionLabel("Mode")
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        ThemeMode.entries.forEach { mode ->
+            ThemeModeTile(
+                mode = mode,
+                pureBlack = settings.pureBlack,
+                selected = settings.themeMode == mode,
+                modifier = Modifier.weight(1f),
+            ) { viewModel.update { it.copy(themeMode = mode) } }
+        }
+    }
+
+    SectionLabel("Dark mode")
+    SettingsGroup {
+        SwitchRow(Icons.Filled.DarkMode, "Pure black (AMOLED)", "True black backgrounds, easier on OLED batteries", settings.pureBlack) { on ->
+            viewModel.update { it.copy(pureBlack = on) }
+        }
+    }
+}
+
+/** A tiny drawing of the theme: light, dark, or split for "follow the system". */
+@Composable
+private fun ThemeModeTile(
+    mode: ThemeMode,
+    pureBlack: Boolean,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    val light = Color(0xFFF4F4F4)
+    val dark = if (pureBlack) Color.Black else Color(0xFF1E1E1E)
+    val accent = MaterialTheme.colorScheme.primary
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(88.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .border(
+                    width = if (selected) 3.dp else 1.dp,
+                    color = if (selected) accent else MaterialTheme.colorScheme.outlineVariant,
+                    shape = RoundedCornerShape(20.dp),
+                )
+                .clickable(onClick = onClick),
+        ) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                when (mode) {
+                    ThemeMode.SYSTEM -> {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight().background(light))
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight().background(dark))
+                    }
+                    ThemeMode.LIGHT -> Box(modifier = Modifier.fillMaxSize().background(light))
+                    ThemeMode.DARK -> Box(modifier = Modifier.fillMaxSize().background(dark))
+                }
+            }
+            // A little "button" in the accent colour so the tile reads as an app screen.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 12.dp)
+                    .size(width = 44.dp, height = 10.dp)
+                    .clip(CircleShape)
+                    .background(accent),
+            )
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            mode.name.lowercase().replaceFirstChar { it.uppercase() },
+            style = MaterialTheme.typography.labelLarge,
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
+        )
+    }
+}
+
+// -- Colours tab
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ColoursTab(settings: AppSettings, viewModel: SettingsViewModel) {
+    val customColorActive = !settings.useDynamicColor || !supportsDynamicColor
+
+    SectionLabel("Source")
+    SettingsGroup {
+        SwitchRow(
+            icon = Icons.Filled.Wallpaper,
+            title = "Material You",
+            subtitle = if (supportsDynamicColor) "Match your wallpaper colours" else "Needs Android 12 or newer",
+            checked = settings.useDynamicColor && supportsDynamicColor,
+            enabled = supportsDynamicColor,
+        ) { on -> viewModel.update { it.copy(useDynamicColor = on) } }
+    }
+    if (!customColorActive) {
+        Text(
+            "Pick an accent below to use your own colours instead.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+        )
+    }
+
+    SectionLabel("Accent")
+    SettingsGroup {
+        Column(
+            modifier = Modifier
+                .padding(16.dp)
+                // Dimmed (but still usable) while Material You is in charge of colours.
+                .alpha(if (customColorActive) 1f else 0.55f),
+        ) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                maxItemsInEachRow = 4,
+            ) {
+                AppSettings.PRESET_SEED_COLORS.forEach { argb ->
+                    ColorSwatch(
+                        color = Color(argb),
+                        selected = customColorActive && settings.seedColor == argb,
+                        enabled = true,
+                    ) { viewModel.update { it.copy(seedColor = argb, useDynamicColor = false) } }
+                }
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("Custom hue", style = MaterialTheme.typography.titleSmall)
+            HueSlider(
+                seedColor = settings.seedColor,
+                enabled = true,
+                onHuePicked = { argb -> viewModel.update { it.copy(seedColor = argb, useDynamicColor = false) } },
+            )
+        }
+    }
+
+    SectionLabel("Palette style")
+    PaletteStyleGrid(settings, customColorActive) { style ->
+        viewModel.update { it.copy(paletteStyle = style, useDynamicColor = false) }
+    }
+}
+
+/** Each palette style shows the three key colours it would produce from the current accent. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaletteStyleGrid(
+    settings: AppSettings,
+    customColorActive: Boolean,
+    onPick: (PaletteStyleOption) -> Unit,
+) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val previews = remember(settings.seedColor, dark) {
+        PaletteStyleOption.entries.associateWith { style ->
+            val scheme = com.materialkolor.dynamicColorScheme(
+                seedColor = Color(settings.seedColor),
+                isDark = dark,
+                isAmoled = false,
+                style = style.toKolorStyle(),
+            )
+            listOf(scheme.primary, scheme.secondary, scheme.tertiary)
+        }
+    }
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        maxItemsInEachRow = 3,
+    ) {
+        PaletteStyleOption.entries.forEach { style ->
+            val selected = customColorActive && settings.paletteStyle == style
+            Surface(
+                onClick = { onPick(style) },
+                shape = RoundedCornerShape(18.dp),
+                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+                        previews.getValue(style).forEach { color ->
+                            Box(
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(color)
+                                    .border(1.5.dp, MaterialTheme.colorScheme.surfaceContainer, CircleShape),
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(style.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private fun PaletteStyleOption.toKolorStyle(): com.materialkolor.PaletteStyle =
+    com.materialkolor.PaletteStyle.valueOf(name)
+
+// -- Ring tab
+
+@Composable
+private fun RingTab(
+    ring: RingSettings,
+    viewModel: SettingsViewModel,
+    onDraft: ((RingSettings) -> RingSettings) -> Unit,
+) {
+
+    SectionLabel("Style")
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        RingStyle.entries.forEach { style ->
+            val selected = ring.style == style
+            Surface(
+                onClick = { viewModel.updateRing { it.copy(style = style) } },
+                shape = RoundedCornerShape(20.dp),
+                color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                border = if (selected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                modifier = Modifier.weight(1f),
+            ) {
+                Column(modifier = Modifier.padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    FocusRing(
+                        progress = 0.7f,
+                        // Same settings, just this style, with thickness capped so it reads at this size.
+                        ring = ring.copy(style = style, thickness = ring.thickness.coerceAtMost(7f), waveAmplitude = ring.waveAmplitude.coerceAtMost(3f)),
+                        modifier = Modifier.size(64.dp),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(style.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+
+    SectionLabel("Shape")
+    SettingsGroup {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            LabeledSlider(
+                label = "Thickness",
+                value = ring.thickness,
+                range = 3f..20f,
+                valueLabel = { "${it.roundToInt()} dp" },
+                onLiveChange = { v -> onDraft { it.copy(thickness = v) } },
+            ) { v -> viewModel.updateRing { it.copy(thickness = v) } }
+            if (ring.style == RingStyle.WAVY) {
+                LabeledSlider(
+                    label = "Wave height",
+                    value = ring.waveAmplitude,
+                    range = 1f..8f,
+                    valueLabel = { "${it.roundToInt()} dp" },
+                    onLiveChange = { v -> onDraft { it.copy(waveAmplitude = v) } },
+                ) { v -> viewModel.updateRing { it.copy(waveAmplitude = v) } }
+                LabeledSlider(
+                    label = "Waves",
+                    value = ring.waveCount.toFloat(),
+                    range = 6f..30f,
+                    valueLabel = { "${it.roundToInt()}" },
+                    steps = 23,
+                    onLiveChange = { v -> onDraft { it.copy(waveCount = v.roundToInt()) } },
+                ) { v -> viewModel.updateRing { it.copy(waveCount = v.roundToInt()) } }
+            }
+        }
+    }
+
+    SectionLabel("Details")
+    SettingsGroup {
+        SwitchRow(Icons.Filled.AllInclusive, "Show track", "Faint ring behind the progress", ring.showTrack) { on ->
+            viewModel.updateRing { it.copy(showTrack = on) }
+        }
+        SwitchRow(
+            icon = Icons.Filled.AutoAwesome,
+            title = "Animate wave",
+            subtitle = if (ring.style == RingStyle.WAVY) "Let the wave drift while a session runs" else "Only for the wavy style",
+            checked = ring.animate,
+            enabled = ring.style == RingStyle.WAVY,
+        ) { on -> viewModel.updateRing { it.copy(animate = on) } }
     }
 }
 
@@ -488,20 +792,25 @@ private fun LabeledSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    valueLabel: String,
+    valueLabel: (Float) -> String,
     steps: Int = 0,
+    onLiveChange: (Float) -> Unit = {},
     onChange: (Float) -> Unit,
 ) {
-    // Local state while dragging; persist on release so DataStore isn't written 60 times a second.
+    // Local state while dragging (reported live for previews); persisted only on release so
+    // DataStore isn't written 60 times a second.
     var local by remember(value) { mutableFloatStateOf(value) }
     Column(modifier = Modifier.padding(top = 12.dp)) {
         Row {
             Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Text(valueLabel, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(valueLabel(local), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Slider(
             value = local,
-            onValueChange = { local = it },
+            onValueChange = {
+                local = it
+                onLiveChange(it)
+            },
             onValueChangeFinished = { onChange(local) },
             valueRange = range,
             steps = steps,

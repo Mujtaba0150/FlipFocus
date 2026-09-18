@@ -54,6 +54,7 @@ class SettingsRepository(context: Context) {
                 waveCount = this[Keys.RING_WAVE_COUNT] ?: ringDefaults.waveCount,
                 showTrack = this[Keys.RING_SHOW_TRACK] ?: ringDefaults.showTrack,
                 animate = this[Keys.RING_ANIMATE] ?: ringDefaults.animate,
+                fade = this[Keys.RING_FADE] ?: ringDefaults.fade,
             ),
             autoBackupFolderUri = this[Keys.AUTO_BACKUP_FOLDER],
         )
@@ -77,6 +78,7 @@ class SettingsRepository(context: Context) {
         this[Keys.RING_WAVE_COUNT] = s.ring.waveCount
         this[Keys.RING_SHOW_TRACK] = s.ring.showTrack
         this[Keys.RING_ANIMATE] = s.ring.animate
+        this[Keys.RING_FADE] = s.ring.fade
         setOrRemove(Keys.AUTO_BACKUP_FOLDER, s.autoBackupFolderUri)
     }
 
@@ -108,6 +110,7 @@ class SettingsRepository(context: Context) {
         val RING_WAVE_COUNT = intPreferencesKey("ring_wave_count")
         val RING_SHOW_TRACK = booleanPreferencesKey("ring_show_track")
         val RING_ANIMATE = booleanPreferencesKey("ring_animate")
+        val RING_FADE = booleanPreferencesKey("ring_fade")
         val AUTO_BACKUP_FOLDER = stringPreferencesKey("auto_backup_folder_uri")
     }
 }

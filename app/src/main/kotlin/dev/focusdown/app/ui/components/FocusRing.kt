@@ -18,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -25,6 +26,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import dev.focusdown.app.data.settings.RingSettings
 import dev.focusdown.app.data.settings.RingStyle
@@ -79,6 +81,31 @@ fun FocusRing(
     }
 }
 
+/** How faint the tail of a faded ring gets. */
+private const val FADE_MIN_ALPHA = 0.3f
+
+/**
+ * A small full circle drawn in [style] — used as an icon wherever the ring style is shown
+ * (e.g. the Appearance "Ring" tab), so the icon always matches the actual ring.
+ */
+@Composable
+fun RingStyleIcon(style: RingStyle, color: Color, modifier: Modifier = Modifier) {
+    FocusRing(
+        progress = 1f,
+        color = color,
+        modifier = modifier,
+        ring = RingSettings(
+            style = style,
+            thickness = 2f,
+            waveAmplitude = 1.2f,
+            waveCount = 9,
+            showTrack = false,
+            animate = false,
+            fade = false,
+        ),
+    )
+}
+
 private fun DrawScope.drawRing(
     progress: Float,
     color: Color,
@@ -119,29 +146,52 @@ private fun DrawScope.drawRing(
     if (progressSweep <= 0f) return
 
     when (ring.style) {
-        RingStyle.SOLID -> drawArc(
-            color = color,
-            startAngle = -90f,
-            sweepAngle = progressSweep,
-            useCenter = false,
-            topLeft = Offset(center.x - radius, center.y - radius),
-            size = Size(radius * 2, radius * 2),
-            style = Stroke(width = strokePx, cap = StrokeCap.Round),
-        )
-
-        RingStyle.DASHED -> drawArc(
-            color = color,
-            startAngle = -90f,
-            sweepAngle = progressSweep,
-            useCenter = false,
-            topLeft = Offset(center.x - radius, center.y - radius),
-            size = Size(radius * 2, radius * 2),
-            style = Stroke(
+        RingStyle.SOLID, RingStyle.DASHED -> {
+            val stroke = Stroke(
                 width = strokePx,
                 cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(strokePx * 0.8f, strokePx * 1.6f)),
-            ),
-        )
+                pathEffect = if (ring.style == RingStyle.DASHED) {
+                    PathEffect.dashPathEffect(floatArrayOf(strokePx * 0.8f, strokePx * 1.6f))
+                } else {
+                    null
+                },
+            )
+            if (ring.fade) {
+                // Full colour where the session started (12 o'clock), fading towards the
+                // current time at the leading edge. Sweep gradients start at 3 o'clock, so the
+                // canvas is rotated a quarter turn to line up with the ring. Past the leading
+                // edge it ramps back to full colour, so the round start cap (which pokes
+                // slightly "behind" 0°) matches the bright start instead of the faint end.
+                val end = progress.coerceIn(0.001f, 1f)
+                val brush = Brush.sweepGradient(
+                    0f to color,
+                    end to color.copy(alpha = FADE_MIN_ALPHA),
+                    1f to if (end >= 0.999f) color.copy(alpha = FADE_MIN_ALPHA) else color,
+                    center = center,
+                )
+                rotate(degrees = -90f, pivot = center) {
+                    drawArc(
+                        brush = brush,
+                        startAngle = 0f,
+                        sweepAngle = progressSweep,
+                        useCenter = false,
+                        topLeft = Offset(center.x - radius, center.y - radius),
+                        size = Size(radius * 2, radius * 2),
+                        style = stroke,
+                    )
+                }
+            } else {
+                drawArc(
+                    color = color,
+                    startAngle = -90f,
+                    sweepAngle = progressSweep,
+                    useCenter = false,
+                    topLeft = Offset(center.x - radius, center.y - radius),
+                    size = Size(radius * 2, radius * 2),
+                    style = stroke,
+                )
+            }
+        }
 
         RingStyle.WAVY -> {
             val path = Path()

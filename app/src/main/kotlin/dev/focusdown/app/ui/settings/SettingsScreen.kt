@@ -81,6 +81,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.focusdown.app.ui.theme.LocalRingSettings
 import dev.focusdown.app.data.settings.RingSettings
+import androidx.compose.material.icons.filled.Gradient
+import androidx.compose.material3.LocalContentColor
+import dev.focusdown.app.ui.components.RingStyleIcon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -329,7 +332,7 @@ private fun AppearancePage(
         CompositionLocalProvider(LocalRingSettings provides ringDraft) { AppearancePreview() }
 
         Spacer(modifier = Modifier.height(12.dp))
-        PillTabs(selected = tab, onSelect = { tab = it })
+        PillTabs(selected = tab, ringStyle = ringDraft.style, onSelect = { tab = it })
         Spacer(modifier = Modifier.height(4.dp))
 
         // One scroll state per tab, so switching tabs starts each at its own position
@@ -418,7 +421,7 @@ private fun AppearancePreview() {
 }
 
 @Composable
-private fun PillTabs(selected: AppearanceTab, onSelect: (AppearanceTab) -> Unit) {
+private fun PillTabs(selected: AppearanceTab, ringStyle: RingStyle, onSelect: (AppearanceTab) -> Unit) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(4.dp)) {
             AppearanceTab.entries.forEach { tab ->
@@ -437,7 +440,12 @@ private fun PillTabs(selected: AppearanceTab, onSelect: (AppearanceTab) -> Unit)
                         .height(44.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(tab.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        if (tab == AppearanceTab.RING) {
+                            // The Ring tab's icon is a circle drawn in the currently selected style.
+                            RingStyleIcon(style = ringStyle, color = LocalContentColor.current, modifier = Modifier.size(20.dp))
+                        } else {
+                            Icon(tab.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                        }
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(tab.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
@@ -729,13 +737,17 @@ private fun RingTab(
         SwitchRow(Icons.Filled.AllInclusive, "Show track", "Faint ring behind the progress", ring.showTrack) { on ->
             viewModel.updateRing { it.copy(showTrack = on) }
         }
-        SwitchRow(
-            icon = Icons.Filled.AutoAwesome,
-            title = "Animate wave",
-            subtitle = if (ring.style == RingStyle.WAVY) "Let the wave drift while a session runs" else "Only for the wavy style",
-            checked = ring.animate,
-            enabled = ring.style == RingStyle.WAVY,
-        ) { on -> viewModel.updateRing { it.copy(animate = on) } }
+        // Wavy rings can drift; solid and dashed rings can fade instead.
+        if (ring.style == RingStyle.WAVY) {
+            SwitchRow(Icons.Filled.AutoAwesome, "Animate wave", "Let the wave drift while a session runs", ring.animate) { on ->
+                viewModel.updateRing { it.copy(animate = on) }
+            }
+        } else {
+            SwitchRow(Icons.Filled.Gradient, "Fade", "Colour fades from the start towards the current time", ring.fade) { on ->
+                onDraft { it.copy(fade = on) }
+                viewModel.updateRing { it.copy(fade = on) }
+            }
+        }
     }
 }
 

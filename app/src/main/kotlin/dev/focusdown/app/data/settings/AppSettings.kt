@@ -31,8 +31,13 @@ data class RingSettings(
     val waveCount: Int = 14,
     /** Draw the faint full-circle track behind the progress arc. */
     val showTrack: Boolean = true,
-    /** Gently animate the wave while a session is running. */
+    /** Gently animate the wave while a session is running (wavy style only). */
     val animate: Boolean = true,
+    /**
+     * Solid/dashed styles only: draw the progress arc as a gradient that's full colour at
+     * the start (12 o'clock) and fades towards the leading edge, i.e. the current time.
+     */
+    val fade: Boolean = true,
 )
 
 data class AppSettings(

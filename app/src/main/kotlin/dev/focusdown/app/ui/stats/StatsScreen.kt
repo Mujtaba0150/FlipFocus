@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -622,6 +623,7 @@ private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
                     modifier = Modifier
                         .width(76.dp)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
+                    textAlign = TextAlign.Center,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,

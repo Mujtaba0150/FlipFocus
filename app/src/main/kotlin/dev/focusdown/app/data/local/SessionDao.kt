@@ -36,6 +36,10 @@ interface SessionDao {
     @Query("UPDATE sessions SET notes = :notes WHERE id = :sessionId")
     suspend fun updateNotes(sessionId: Long, notes: String)
 
+    /** Detaches sessions from a category that's about to be deleted (they become uncategorized). */
+    @Query("UPDATE sessions SET categoryId = NULL WHERE categoryId = :categoryId")
+    suspend fun clearCategory(categoryId: String)
+
     @Query("DELETE FROM sessions WHERE id = :id")
     suspend fun deleteById(id: Long)
 

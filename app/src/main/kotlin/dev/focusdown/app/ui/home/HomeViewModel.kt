@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -87,13 +88,21 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val mutableSelectedCategory = MutableStateFlow(DefaultCategories.FOCUS)
-    val selectedCategory: StateFlow<SessionCategory> = mutableSelectedCategory.asStateFlow()
 
     val categories: StateFlow<List<SessionCategory>> = repository.categories.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = DefaultCategories.all,
     )
+
+    /**
+     * The chosen category, resolved against the live list: picks up renames made in
+     * Settings, and falls back to the first category if the chosen one was deleted.
+     */
+    val selectedCategory: StateFlow<SessionCategory> =
+        combine(mutableSelectedCategory, categories) { selected, list ->
+            list.firstOrNull { it.id == selected.id } ?: list.firstOrNull() ?: selected
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, DefaultCategories.FOCUS)
 
     val presetMinutes: StateFlow<List<Int>> = repository.presetMinutes.stateIn(
         scope = viewModelScope,
@@ -117,21 +126,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         mutableSelectedCategory.value = category
     }
 
-    /** Adds a user-defined category (e.g. "Reading") and selects it immediately. */
-    fun addCategory(label: String) {
-        val trimmed = label.trim()
-        if (trimmed.isEmpty()) return
-        viewModelScope.launch {
-            mutableSelectedCategory.value = repository.addCategory(trimmed)
-        }
-    }
-
-    /** Adds a duration (in minutes) to the quick-pick presets. */
-    fun addPresetMinutes(minutes: Int) {
-        if (minutes <= 0) return
-        viewModelScope.launch { repository.addPreset(minutes) }
-    }
-
     fun setOvertimeEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.update { it.copy(overtimeEnabled = enabled) } }
     }
@@ -152,7 +146,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startPreset(minutes: Int) = startWithTarget(minutes * SECONDS_PER_MINUTE)
 
-    fun startCustom(minutes: Int) = startWithTarget(minutes * SECONDS_PER_MINUTE)
 
     fun startFreehand() {
         startService(

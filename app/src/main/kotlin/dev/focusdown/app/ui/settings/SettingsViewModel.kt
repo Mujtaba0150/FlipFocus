@@ -13,6 +13,7 @@ import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.data.settings.RingSettings
 import dev.focusdown.app.data.settings.SettingsRepository
+import dev.focusdown.app.domain.model.SessionCategory
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -27,6 +28,47 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     val settings: StateFlow<AppSettings?> =
         settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val presetMinutes: StateFlow<List<Int>> =
+        sessionRepository.presetMinutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val categories: StateFlow<List<SessionCategory>> =
+        sessionRepository.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    // ---- Durations & categories (moved here from the Timer screen's "+" chips) ----------
+
+    fun addPreset(minutes: Int) {
+        if (minutes <= 0) return
+        viewModelScope.launch { sessionRepository.addPreset(minutes) }
+    }
+
+    fun editPreset(oldMinutes: Int, newMinutes: Int) {
+        if (newMinutes <= 0 || newMinutes == oldMinutes) return
+        viewModelScope.launch { sessionRepository.replacePreset(oldMinutes, newMinutes) }
+    }
+
+    fun deletePreset(minutes: Int) {
+        // Always keep at least one quick-pick on the Timer screen.
+        if (presetMinutes.value.size <= 1) return
+        viewModelScope.launch { sessionRepository.deletePreset(minutes) }
+    }
+
+    fun addCategory(label: String) {
+        val trimmed = label.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { sessionRepository.addCategory(trimmed) }
+    }
+
+    fun renameCategory(category: SessionCategory, label: String) {
+        val trimmed = label.trim()
+        if (trimmed.isEmpty() || trimmed == category.label) return
+        viewModelScope.launch { sessionRepository.renameCategory(category.id, trimmed) }
+    }
+
+    fun deleteCategory(category: SessionCategory) {
+        if (categories.value.size <= 1) return
+        viewModelScope.launch { sessionRepository.deleteCategory(category.id) }
+    }
 
     fun update(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch { settingsRepository.update(transform) }

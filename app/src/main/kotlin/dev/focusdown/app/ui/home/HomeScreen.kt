@@ -2,7 +2,6 @@ package dev.focusdown.app.ui.home
 
 import android.content.Intent
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,23 +19,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AllInclusive
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
@@ -52,6 +47,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.width
+import dev.focusdown.app.ui.components.autoFocus
+import dev.focusdown.app.ui.components.selectedAll
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -97,15 +99,12 @@ fun HomeRoute(
         categories = categories,
         presetMinutes = presetMinutes,
         onCategorySelected = viewModel::selectCategory,
-        onCategoryAdded = viewModel::addCategory,
-        onPresetAdded = viewModel::addPresetMinutes,
         onOvertimeToggled = viewModel::setOvertimeEnabled,
         onDndToggled = viewModel::setDndEnabled,
         onNoPauseToggled = viewModel::setNoPauseEnabled,
         hasDndAccess = viewModel::hasDndAccess,
         dndAccessSettingsIntent = viewModel::dndAccessSettingsIntent,
         onPresetSelected = viewModel::startPreset,
-        onCustomConfirmed = viewModel::startCustom,
         onFreehandSelected = viewModel::startFreehand,
         onGiveUp = viewModel::giveUp,
         onEndSession = viewModel::endSession,
@@ -128,15 +127,12 @@ private fun HomeScreen(
     categories: List<SessionCategory>,
     presetMinutes: List<Int>,
     onCategorySelected: (SessionCategory) -> Unit,
-    onCategoryAdded: (String) -> Unit,
-    onPresetAdded: (Int) -> Unit,
     onOvertimeToggled: (Boolean) -> Unit,
     onDndToggled: (Boolean) -> Unit,
     onNoPauseToggled: (Boolean) -> Unit,
     hasDndAccess: () -> Boolean,
     dndAccessSettingsIntent: () -> Intent,
     onPresetSelected: (Int) -> Unit,
-    onCustomConfirmed: (Int) -> Unit,
     onFreehandSelected: () -> Unit,
     onGiveUp: () -> Unit,
     onEndSession: () -> Unit,
@@ -158,15 +154,12 @@ private fun HomeScreen(
             categories = categories,
             presetMinutes = presetMinutes,
             onCategorySelected = onCategorySelected,
-            onCategoryAdded = onCategoryAdded,
-            onPresetAdded = onPresetAdded,
             onOvertimeToggled = onOvertimeToggled,
             onDndToggled = onDndToggled,
             onNoPauseToggled = onNoPauseToggled,
             hasDndAccess = hasDndAccess,
             dndAccessSettingsIntent = dndAccessSettingsIntent,
             onPresetSelected = onPresetSelected,
-            onCustomConfirmed = onCustomConfirmed,
             onFreehandSelected = onFreehandSelected,
         )
     }
@@ -230,13 +223,6 @@ private fun HomeScreen(
     }
 }
 
-/** One entry in the duration-pill row: a saved preset, the "Custom" action, or "add a preset". */
-private sealed interface DurationChipItem {
-    data class Preset(val minutes: Int) : DurationChipItem
-    data object Custom : DurationChipItem
-    data object AddPreset : DurationChipItem
-}
-
 /**
  * Duration + category + overtime/DND are all just local picks until "Start" is tapped —
  * nothing here calls into the engine on its own, except Freehand, which starts immediately
@@ -256,15 +242,12 @@ private fun SetupContent(
     categories: List<SessionCategory>,
     presetMinutes: List<Int>,
     onCategorySelected: (SessionCategory) -> Unit,
-    onCategoryAdded: (String) -> Unit,
-    onPresetAdded: (Int) -> Unit,
     onOvertimeToggled: (Boolean) -> Unit,
     onDndToggled: (Boolean) -> Unit,
     onNoPauseToggled: (Boolean) -> Unit,
     hasDndAccess: () -> Boolean,
     dndAccessSettingsIntent: () -> Intent,
     onPresetSelected: (Int) -> Unit,
-    onCustomConfirmed: (Int) -> Unit,
     onFreehandSelected: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -279,29 +262,25 @@ private fun SetupContent(
     }
 
     var selectedMinutes by rememberSaveable { mutableStateOf(presetMinutes.firstOrNull()) }
-    var isCustomSelected by rememberSaveable { mutableStateOf(false) }
+    // Tapping the number in the ring sets a one-off duration that isn't saved as a preset.
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
-    var showAddPresetDialog by rememberSaveable { mutableStateOf(false) }
-    var showAddCategoryDialog by rememberSaveable { mutableStateOf(false) }
-
-    fun selectPreset(minutes: Int) {
-        selectedMinutes = minutes
-        isCustomSelected = false
-    }
 
     val endsAtLabel = selectedMinutes?.let { "Ends at ${formatEndTime(it * 60L)}" } ?: "Ends at --:--"
 
-    val chipItems = remember(presetMinutes) {
-        presetMinutes.map { DurationChipItem.Preset(it) } + DurationChipItem.Custom + DurationChipItem.AddPreset
-    }
-    val splitIndex = (chipItems.size + 1) / 2
-    val firstChipRow = chipItems.take(splitIndex)
-    val secondChipRow = chipItems.drop(splitIndex)
+    // Two rows of roughly equal width; presets are added/edited in Settings → Durations.
+    val splitIndex = (presetMinutes.size + 1) / 2
+    val firstChipRow = presetMinutes.take(splitIndex)
+    val secondChipRow = presetMinutes.drop(splitIndex)
 
     // Hero (ring + mode toggles) and controls (durations, categories, start) are laid out
     // top-to-bottom in portrait and side by side in landscape, where stacking them clips.
     val heroBlock: @Composable (Dp) -> Unit = { ringSize ->
-        DurationRing(selectedMinutes = selectedMinutes, endsAtLabel = endsAtLabel, ringSize = ringSize)
+        DurationRing(
+            selectedMinutes = selectedMinutes,
+            endsAtLabel = endsAtLabel,
+            ringSize = ringSize,
+            onEditDuration = { showCustomDialog = true },
+        )
 
         Spacer(modifier = Modifier.height(20.dp))
 
@@ -343,22 +322,10 @@ private fun SetupContent(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            DurationChipRow(
-                items = firstChipRow,
-                selectedMinutes = selectedMinutes,
-                isCustomSelected = isCustomSelected,
-                onPresetTapped = ::selectPreset,
-                onCustomTapped = { showCustomDialog = true },
-                onAddPresetTapped = { showAddPresetDialog = true },
-            )
-            DurationChipRow(
-                items = secondChipRow,
-                selectedMinutes = selectedMinutes,
-                isCustomSelected = isCustomSelected,
-                onPresetTapped = ::selectPreset,
-                onCustomTapped = { showCustomDialog = true },
-                onAddPresetTapped = { showAddPresetDialog = true },
-            )
+            DurationChipRow(firstChipRow, selectedMinutes, onPresetTapped = { selectedMinutes = it })
+            if (secondChipRow.isNotEmpty()) {
+                DurationChipRow(secondChipRow, selectedMinutes, onPresetTapped = { selectedMinutes = it })
+            }
         }
 
         Spacer(modifier = Modifier.height(groupGap))
@@ -367,7 +334,6 @@ private fun SetupContent(
             categories = categories,
             selectedCategory = selectedCategory,
             onCategorySelected = onCategorySelected,
-            onAddCategory = { showAddCategoryDialog = true },
         )
 
         Spacer(modifier = Modifier.height(groupGap))
@@ -383,13 +349,7 @@ private fun SetupContent(
             ) {
                 WithTooltip(tooltipText = "Begin the session with the selected duration and settings") {
                     Button(
-                        onClick = {
-                            if (isCustomSelected) {
-                                selectedMinutes?.let(onCustomConfirmed)
-                            } else {
-                                selectedMinutes?.let(onPresetSelected)
-                            }
-                        },
+                        onClick = { selectedMinutes?.let(onPresetSelected) },
                         enabled = selectedMinutes != null,
                         modifier = Modifier.fillMaxSize(),
                     ) {
@@ -452,40 +412,14 @@ private fun SetupContent(
 
     if (showCustomDialog) {
         CustomDurationDialog(
-            initialMinutes = selectedMinutes.takeIf { isCustomSelected },
-            title = "Custom duration",
-            confirmLabel = "Start",
+            initialMinutes = selectedMinutes,
+            title = "Set duration",
+            confirmLabel = "Set",
             onConfirm = { minutes ->
                 selectedMinutes = minutes
-                isCustomSelected = true
                 showCustomDialog = false
             },
             onDismiss = { showCustomDialog = false },
-        )
-    }
-
-    if (showAddPresetDialog) {
-        CustomDurationDialog(
-            initialMinutes = null,
-            title = "Add duration",
-            confirmLabel = "Add",
-            onConfirm = { minutes ->
-                onPresetAdded(minutes)
-                selectedMinutes = minutes
-                isCustomSelected = false
-                showAddPresetDialog = false
-            },
-            onDismiss = { showAddPresetDialog = false },
-        )
-    }
-
-    if (showAddCategoryDialog) {
-        AddCategoryDialog(
-            onConfirm = { label ->
-                onCategoryAdded(label)
-                showAddCategoryDialog = false
-            },
-            onDismiss = { showAddCategoryDialog = false },
         )
     }
 
@@ -518,7 +452,12 @@ private fun SetupContent(
 
 /** The hero ring: the chosen duration (as a share of an hour) with its computed end time. */
 @Composable
-private fun DurationRing(selectedMinutes: Int?, endsAtLabel: String, ringSize: Dp = 250.dp) {
+private fun DurationRing(
+    selectedMinutes: Int?,
+    endsAtLabel: String,
+    ringSize: Dp = 250.dp,
+    onEditDuration: () -> Unit,
+) {
     FocusRing(
         progress = ((selectedMinutes ?: 0) / 60f).coerceAtMost(1f),
         modifier = Modifier.size(ringSize),
@@ -526,15 +465,33 @@ private fun DurationRing(selectedMinutes: Int?, endsAtLabel: String, ringSize: D
         // Small rings (landscape) get smaller text so it stays inside the circle.
         val compact = ringSize < 220.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = selectedMinutes?.toString() ?: "--",
-                style = if (compact) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
-                fontWeight = FontWeight.Black,
-            )
-            Text(
-                text = if (selectedMinutes == 1) "min" else "mins",
-                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
-            )
+            // The number (and its unit) is the way to set a one-off, non-preset duration.
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .clickable(onClickLabel = "Set a custom duration", onClick = onEditDuration)
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = selectedMinutes?.toString() ?: "--",
+                    style = if (compact) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
+                    fontWeight = FontWeight.Black,
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (selectedMinutes == 1) "min" else "mins",
+                        style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        modifier = Modifier.size(if (compact) 12.dp else 14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Spacer(modifier = Modifier.height(if (compact) 2.dp else 6.dp))
             Text(
                 text = endsAtLabel,
@@ -547,51 +504,21 @@ private fun DurationRing(selectedMinutes: Int?, endsAtLabel: String, ringSize: D
 
 @Composable
 private fun DurationChipRow(
-    items: List<DurationChipItem>,
+    presets: List<Int>,
     selectedMinutes: Int?,
-    isCustomSelected: Boolean,
     onPresetTapped: (Int) -> Unit,
-    onCustomTapped: () -> Unit,
-    onAddPresetTapped: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        items.forEach { item ->
-            when (item) {
-                is DurationChipItem.Preset -> {
-                    WithTooltip(tooltipText = "Ends at ${formatEndTime(item.minutes * 60L)}") {
-                        FilterChip(
-                            selected = !isCustomSelected && selectedMinutes == item.minutes,
-                            onClick = { onPresetTapped(item.minutes) },
-                            label = { Text("${item.minutes}") },
-                        )
-                    }
-                }
-
-                DurationChipItem.Custom -> {
-                    WithTooltip(
-                        tooltipText = if (isCustomSelected) "Change the custom duration" else "Enter a custom number of minutes",
-                    ) {
-                        FilterChip(
-                            selected = isCustomSelected,
-                            onClick = onCustomTapped,
-                            label = {
-                                Text(if (isCustomSelected && selectedMinutes != null) "Custom: $selectedMinutes" else "Custom")
-                            },
-                        )
-                    }
-                }
-
-                DurationChipItem.AddPreset -> {
-                    WithTooltip(tooltipText = "Save a duration you use often") {
-                        AssistChip(
-                            onClick = onAddPresetTapped,
-                            label = { Icon(Icons.Filled.Add, contentDescription = "Add a duration preset") },
-                        )
-                    }
-                }
+        presets.forEach { minutes ->
+            WithTooltip(tooltipText = "Ends at ${formatEndTime(minutes * 60L)}") {
+                FilterChip(
+                    selected = selectedMinutes == minutes,
+                    onClick = { onPresetTapped(minutes) },
+                    label = { Text("$minutes") },
+                )
             }
         }
     }
@@ -602,7 +529,6 @@ private fun CategoryRow(
     categories: List<SessionCategory>,
     selectedCategory: SessionCategory,
     onCategorySelected: (SessionCategory) -> Unit,
-    onAddCategory: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -613,18 +539,11 @@ private fun CategoryRow(
         categories.forEach { category ->
             WithTooltip(tooltipText = "Log this session as ${category.label}") {
                 FilterChip(
-                    selected = category == selectedCategory,
+                    selected = category.id == selectedCategory.id,
                     onClick = { onCategorySelected(category) },
                     label = { Text(category.label) },
                 )
             }
-        }
-
-        WithTooltip(tooltipText = "Add a category you use often") {
-            AssistChip(
-                onClick = onAddCategory,
-                label = { Icon(Icons.Filled.Add, contentDescription = "Add a category") },
-            )
         }
     }
 }
@@ -687,8 +606,8 @@ private fun CustomDurationDialog(
     onConfirm: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var minutesText by rememberSaveable { mutableStateOf(initialMinutes?.toString().orEmpty()) }
-    val minutes = minutesText.toIntOrNull()
+    var field by remember { mutableStateOf(selectedAll(initialMinutes?.toString().orEmpty())) }
+    val minutes = field.text.toIntOrNull()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -696,10 +615,12 @@ private fun CustomDurationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
-                    value = minutesText,
-                    onValueChange = { input -> minutesText = input.filter(Char::isDigit) },
+                    value = field,
+                    onValueChange = { input -> field = input.copy(text = input.text.filter(Char::isDigit).take(3)) },
                     label = { Text("Minutes") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.autoFocus(),
                 )
                 Text(
                     text = if (minutes != null && minutes > 0) {
@@ -725,44 +646,7 @@ private fun CustomDurationDialog(
     )
 }
 
-@Composable
-private fun AddCategoryDialog(
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var label by rememberSaveable { mutableStateOf("") }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Add category") },
-        text = {
-            OutlinedTextField(
-                value = label,
-                onValueChange = { label = it },
-                label = { Text("Name") },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { label.trim().takeIf { it.isNotEmpty() }?.let(onConfirm) },
-                enabled = label.isNotBlank(),
-            ) {
-                Text("Add")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
-        },
-    )
-}
-
-/**
- * The single bottom action button shown on [WaitingToStartContent] ("Cancel") and
- * [ActiveSessionContent] ("Give Up"/"End Session"). Pulled out so both screens place it at
- * the exact same position with the exact same dimensions — jumping size/position between
- * those two states as a session progresses would be a jarring, inconsistent feel.
- */
+/** Full-width, 56dp bottom button — the same size and position as the in-session buttons. */
 @Composable
 private fun BottomActionButton(
     label: String,

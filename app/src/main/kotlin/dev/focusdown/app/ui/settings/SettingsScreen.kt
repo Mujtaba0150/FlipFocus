@@ -84,6 +84,7 @@ import dev.focusdown.app.data.settings.RingSettings
 import androidx.compose.material.icons.filled.Gradient
 import androidx.compose.material3.LocalContentColor
 import dev.focusdown.app.ui.components.RingStyleIcon
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -114,7 +115,7 @@ import kotlin.math.roundToInt
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 
-private enum class SettingsPage { MAIN, TIMER, APPEARANCE, DATA, CREDITS }
+private enum class SettingsPage { MAIN, TIMER, DURATIONS, CATEGORIES, APPEARANCE, DATA, CREDITS }
 
 @Composable
 fun SettingsRoute(
@@ -142,6 +143,8 @@ fun SettingsRoute(
             when (page) {
                 SettingsPage.MAIN -> MainPage(onNavigate = { page = it })
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
+                SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
+                SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
                 SettingsPage.APPEARANCE -> Unit // handled above
                 SettingsPage.DATA -> DataPage(current, viewModel, back)
                 SettingsPage.CREDITS -> CreditsPage(back)
@@ -165,6 +168,8 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit) {
         SectionLabel("Preferences")
         SettingsGroup {
             SettingsRow(Icons.Filled.Alarm, "Timer options", "Sounds, haptics, session defaults", onClick = { onNavigate(SettingsPage.TIMER) })
+            SettingsRow(Icons.Filled.Timer, "Durations", "Add, edit or remove quick-pick times", onClick = { onNavigate(SettingsPage.DURATIONS) })
+            SettingsRow(Icons.Filled.Category, "Categories", "Add, rename or remove categories", onClick = { onNavigate(SettingsPage.CATEGORIES) })
             SettingsRow(Icons.Filled.Palette, "Appearance", "Theme, colours, ring style", onClick = { onNavigate(SettingsPage.APPEARANCE) })
         }
 

@@ -8,6 +8,7 @@ import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionRecord
 import dev.focusdown.app.domain.model.SessionResult
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -20,7 +21,7 @@ import kotlinx.coroutines.flow.map
  * Also owns first-run seeding: default categories and presets are inserted once, the first
  * time [ensureSeeded] finds either table empty.
  */
-class SessionRepository(database: AppDatabase) {
+class SessionRepository(private val database: AppDatabase) {
 
     private val categoryDao = database.categoryDao()
     private val presetDao = database.presetDao()
@@ -56,6 +57,26 @@ class SessionRepository(database: AppDatabase) {
 
     suspend fun addPreset(minutes: Int) {
         presetDao.insert(PresetEntity(minutes))
+    }
+
+    /** Changes a preset's value. If [newMinutes] already exists the two simply merge. */
+    suspend fun replacePreset(oldMinutes: Int, newMinutes: Int) = database.withTransaction {
+        presetDao.delete(oldMinutes)
+        presetDao.insert(PresetEntity(newMinutes))
+    }
+
+    suspend fun deletePreset(minutes: Int) = presetDao.delete(minutes)
+
+    suspend fun renameCategory(id: String, label: String) = categoryDao.rename(id, label)
+
+    /**
+     * Deletes a category. Its past sessions are kept and become uncategorized — done
+     * explicitly rather than relying on the foreign key's SET_NULL, which only fires when
+     * SQLite foreign-key enforcement is switched on.
+     */
+    suspend fun deleteCategory(id: String) = database.withTransaction {
+        sessionDao.clearCategory(id)
+        categoryDao.delete(id)
     }
 
     /** Persists a completed session. Returns the new row id. */

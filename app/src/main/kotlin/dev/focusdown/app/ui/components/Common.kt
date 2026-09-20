@@ -19,6 +19,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -148,6 +154,17 @@ fun SwitchRow(
         trailing = { Switch(checked = checked, onCheckedChange = onCheckedChange, enabled = enabled) },
     )
 }
+
+/** Requests focus (and so the keyboard) once, when the field first appears — for dialogs. */
+@Composable
+fun Modifier.autoFocus(): Modifier {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { requester.requestFocus() }
+    return this.focusRequester(requester)
+}
+
+/** A text field value with everything selected, so typing replaces the existing text. */
+fun selectedAll(text: String) = TextFieldValue(text, selection = TextRange(0, text.length))
 
 /** "1h 25m" / "25m" / "0m" — compact durations for stats. */
 fun formatDurationShort(totalSeconds: Long): String {

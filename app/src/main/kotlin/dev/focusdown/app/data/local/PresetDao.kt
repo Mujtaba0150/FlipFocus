@@ -20,6 +20,9 @@ interface PresetDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(presets: List<PresetEntity>)
 
+    @Query("DELETE FROM presets WHERE minutes = :minutes")
+    suspend fun delete(minutes: Int)
+
     @Query("SELECT COUNT(*) FROM presets")
     suspend fun count(): Int
 }

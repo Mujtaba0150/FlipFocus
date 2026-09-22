@@ -44,6 +44,19 @@ object StatsCalculator {
 
     const val HEATMAP_WEEKS = 17
 
+    /** Focus seconds per calendar day — the basis for browsing any week's snapshot. */
+    fun dailyTotals(sessions: List<SessionRecord>, zone: ZoneId): Map<LocalDate, Long> =
+        sessions
+            .groupBy { Instant.ofEpochMilli(it.startedAtEpochMillis).atZone(zone).toLocalDate() }
+            .mapValues { (_, list) -> list.sumOf { it.focusedSeconds } }
+
+    /** Monday of the week containing [date]. */
+    fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+
+    /** Monday..Sunday totals for the week starting [weekStart]. */
+    fun weekByDay(dailyTotals: Map<LocalDate, Long>, weekStart: LocalDate): List<Long> =
+        (0L until 7L).map { dailyTotals[weekStart.plusDays(it)] ?: 0L }
+
     fun calculate(
         sessions: List<SessionRecord>,
         today: LocalDate,

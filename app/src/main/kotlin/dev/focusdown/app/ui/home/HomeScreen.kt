@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreTime
@@ -305,12 +304,16 @@ private fun SetupContent(
                 )
             }
 
-            WithTooltip(tooltipText = "No pause: keep the timer running even when you lift your phone") {
+            // Shown as "pause on pickup": a plain pause icon while pausing is allowed, slashed
+            // (= "no pause") once No pause mode is on, so the slash reads the right way round.
+            WithTooltip(
+                tooltipText = "Pause on pickup \u2014 turn off for No pause mode, where the timer keeps running when you lift your phone",
+            ) {
                 SlashToggleIconButton(
-                    icon = Icons.Filled.Lock,
-                    contentDescription = "No pause mode",
-                    checked = noPauseEnabled,
-                    onCheckedChange = onNoPauseToggled,
+                    icon = Icons.Filled.Pause,
+                    contentDescription = if (noPauseEnabled) "No pause mode on" else "Pause when lifted",
+                    checked = !noPauseEnabled,
+                    onCheckedChange = { pauseAllowed -> onNoPauseToggled(!pauseAllowed) },
                 )
             }
         }
@@ -549,8 +552,8 @@ private fun CategoryRow(
 }
 
 /**
- * An icon button acting as a boolean toggle: full-tint icon when [checked], the same icon
- * tinted red with a small diagonal slash when not — used for Overtime and DND so their
+ * An icon button acting as a boolean toggle: the icon in the accent colour when [checked],
+ * and the same icon in red with a small diagonal slash through it when not — used for Overtime and DND so their
  * on/off state reads at a glance without needing a separate label + Switch each.
  */
 @Composable
@@ -561,6 +564,7 @@ private fun SlashToggleIconButton(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Accent colour when on; red with a slash when off.
     val tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
     val haloColor = MaterialTheme.colorScheme.background
 
@@ -1071,10 +1075,17 @@ private fun SessionCompleteDialog(
 
                 Spacer(modifier = Modifier.height(24.dp))
 
-                Text("Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text(
+                    "Category",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     categories.forEach { category ->

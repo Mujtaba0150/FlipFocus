@@ -53,6 +53,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import dev.focusdown.app.domain.stats.StatsCalculator
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -93,6 +103,7 @@ fun StatsRoute(
     val sessions by viewModel.sessions.collectAsState()
     val categories by viewModel.categories.collectAsState()
 
+    val dailyTotals = remember(sessions) { StatsCalculator.dailyTotals(sessions, ZoneId.systemDefault()) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
     var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val editing = editingId?.let { id -> sessions.firstOrNull { it.id == id } }
@@ -110,6 +121,7 @@ fun StatsRoute(
         StatsOverview(
             modifier = modifier,
             summary = summary,
+            dailyTotals = dailyTotals,
             recent = sessions.take(RECENT_COUNT),
             hasMore = sessions.size > RECENT_COUNT,
             onSeeAll = { showHistory = true },
@@ -141,6 +153,7 @@ private val BAR_MAX_HEIGHT = 100.dp
 private fun StatsOverview(
     modifier: Modifier,
     summary: StatsSummary,
+    dailyTotals: Map<LocalDate, Long>,
     recent: List<SessionRecord>,
     hasMore: Boolean,
     onSeeAll: () -> Unit,
@@ -209,7 +222,7 @@ private fun StatsOverview(
 
         item { StatsCard(title = "Consistency grid") { ConsistencyGrid(summary.heatmapWeeks) } }
 
-        item { StatsCard(title = "Weekly snapshot") { WeeklySnapshot(summary) } }
+        item { StatsCard(title = "Weekly snapshot") { WeeklySnapshot(dailyTotals) } }
 
         item { StatsCard(title = "Insights") { Insights(summary) } }
 
@@ -392,77 +405,143 @@ private fun ConsistencyGrid(weeks: List<List<HeatmapDay>>) {
 
 // ---- Weekly snapshot --------------------------------------------------------------------
 
+/**
+ * One page per week, from the week of your first session up to this one (shown first).
+ * Swipe — or use the arrows — to browse earlier and later weeks.
+ */
 @Composable
-private fun WeeklySnapshot(summary: StatsSummary) {
-    val days = summary.thisWeekByDay
-    val max = days.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val todayIndex = java.time.LocalDate.now().dayOfWeek.value - 1
+private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>) {
+    val today = remember { LocalDate.now() }
+    val currentWeek = StatsCalculator.weekStart(today)
+    val earliest = dailyTotals.keys.minOrNull()
+    val weekCount = earliest
+        ?.let { (ChronoUnit.WEEKS.between(StatsCalculator.weekStart(it), currentWeek).toInt() + 1).coerceIn(1, MAX_WEEKS) }
+        ?: 1
+    fun weekAt(page: Int): LocalDate = currentWeek.minusWeeks((weekCount - 1 - page).toLong())
 
-    Row(verticalAlignment = Alignment.Bottom) {
-        Text(
-            formatDurationShort(summary.thisWeekSeconds),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Black,
-            fontStyle = FontStyle.Italic,
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text("this week", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(modifier = Modifier.weight(1f))
-        if (summary.lastWeekSeconds > 0) {
-            val change = ((summary.thisWeekSeconds - summary.lastWeekSeconds) * 100.0 / summary.lastWeekSeconds).roundToInt()
+    // Re-created when the number of weeks changes (e.g. history finishes loading or an import
+    // adds older weeks), so it always opens on the current week rather than the oldest one.
+    key(weekCount) {
+        val pagerState = rememberPagerState(initialPage = weekCount - 1, pageCount = { weekCount })
+        val scope = rememberCoroutineScope()
+        val page = pagerState.currentPage
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(
+                onClick = { scope.launch { pagerState.animateScrollToPage(page - 1) } },
+                enabled = page > 0,
+            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous week") }
             Text(
-                text = (if (change >= 0) "+" else "") + "$change% vs last week",
-                style = MaterialTheme.typography.labelLarge,
-                color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                weekLabel(weekAt(page), currentWeek, today),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
+                enabled = page < weekCount - 1,
+            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next week") }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        HorizontalPager(state = pagerState, modifier = Modifier.fillMaxWidth(), pageSpacing = 16.dp) { index ->
+            WeekPage(
+                weekStart = weekAt(index),
+                dailyTotals = dailyTotals,
+                todayIndex = if (weekAt(index) == currentWeek) today.dayOfWeek.value - 1 else null,
             )
         }
     }
+}
 
-    Spacer(modifier = Modifier.height(16.dp))
+private const val MAX_WEEKS = 520
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(150.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        days.forEachIndexed { index, seconds ->
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Bottom,
-            ) {
-                if (seconds > 0) {
-                    Text(
-                        formatBarLabel(seconds),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                }
-                val fraction = (seconds.toFloat() / max).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(if (seconds > 0) (BAR_MAX_HEIGHT * fraction).coerceAtLeast(6.dp) else 6.dp)
-                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                        .background(
-                            when {
-                                seconds == 0L -> MaterialTheme.colorScheme.surfaceContainerHighest
-                                index == todayIndex -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
-                            },
-                        ),
-                )
-                Spacer(modifier = Modifier.height(6.dp))
+private fun weekLabel(weekStart: LocalDate, currentWeek: LocalDate, today: LocalDate): String {
+    if (weekStart == currentWeek) return "This week"
+    if (weekStart == currentWeek.minusWeeks(1)) return "Last week"
+    val end = weekStart.plusDays(6)
+    val startPattern = if (weekStart.month == end.month) "d" else "d MMM"
+    val endPattern = if (end.year == today.year) "d MMM" else "d MMM yyyy"
+    return weekStart.format(DateTimeFormatter.ofPattern(startPattern)) + " \u2013 " +
+        end.format(DateTimeFormatter.ofPattern(endPattern))
+}
+
+@Composable
+private fun WeekPage(weekStart: LocalDate, dailyTotals: Map<LocalDate, Long>, todayIndex: Int?) {
+    val days = StatsCalculator.weekByDay(dailyTotals, weekStart)
+    val total = days.sum()
+    val previousTotal = StatsCalculator.weekByDay(dailyTotals, weekStart.minusWeeks(1)).sum()
+    val max = days.maxOrNull()?.coerceAtLeast(1) ?: 1
+
+    Column {
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                formatDurationShort(total),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Black,
+                fontStyle = FontStyle.Italic,
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("focused", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(modifier = Modifier.weight(1f))
+            if (previousTotal > 0) {
+                val change = ((total - previousTotal) * 100.0 / previousTotal).roundToInt()
                 Text(
-                    DayOfWeek.of(index + 1).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (index == todayIndex) FontWeight.Bold else FontWeight.Normal,
+                    text = (if (change >= 0) "+" else "") + "$change% vs week before",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(150.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            days.forEachIndexed { index, seconds ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    if (seconds > 0) {
+                        Text(
+                            formatBarLabel(seconds),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
+                    val fraction = (seconds.toFloat() / max).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (seconds > 0) (BAR_MAX_HEIGHT * fraction).coerceAtLeast(6.dp) else 6.dp)
+                            .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                            .background(
+                                when {
+                                    seconds == 0L -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    index == todayIndex -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                                },
+                            ),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        DayOfWeek.of(index + 1).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (index == todayIndex) FontWeight.Bold else FontWeight.Normal,
+                    )
+                }
             }
         }
     }

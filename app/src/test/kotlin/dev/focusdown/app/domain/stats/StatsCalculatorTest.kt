@@ -70,4 +70,18 @@ class StatsCalculatorTest {
         assertEquals(DayOfWeek.SATURDAY, stats.bestWeekday)
         assertEquals(10, stats.peakHour) // 65 min started at 10:00 vs 60 min at 22:00
     }
+
+    @Test
+    fun `week breakdown works for any past week`() {
+        val sessions = listOf(
+            session(LocalDate.of(2026, 11, 3), 9, 30), // Tuesday of the week before today's week
+            session(LocalDate.of(2026, 11, 3), 18, 15),
+            session(LocalDate.of(2026, 11, 8), 9, 10), // Sunday of that same week
+        )
+        val totals = StatsCalculator.dailyTotals(sessions, zone)
+        val week = StatsCalculator.weekByDay(totals, StatsCalculator.weekStart(LocalDate.of(2026, 11, 5)))
+
+        assertEquals(LocalDate.of(2026, 11, 2), StatsCalculator.weekStart(LocalDate.of(2026, 11, 8)))
+        assertEquals(listOf(0L, 45L * 60, 0L, 0L, 0L, 0L, 10L * 60), week)
+    }
 }

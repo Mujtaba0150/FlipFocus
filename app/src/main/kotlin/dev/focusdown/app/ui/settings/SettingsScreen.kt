@@ -42,7 +42,6 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -85,6 +84,7 @@ import androidx.compose.material.icons.filled.Gradient
 import androidx.compose.material3.LocalContentColor
 import dev.focusdown.app.ui.components.RingStyleIcon
 import androidx.compose.material.icons.filled.Category
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -252,7 +252,7 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
             SwitchRow(Icons.Filled.MoreTime, "Overtime", "Keep counting after the target until you pick up", settings.overtimeEnabled) { on ->
                 viewModel.update { it.copy(overtimeEnabled = on) }
             }
-            SwitchRow(Icons.Filled.Lock, "No pause mode", "Lifting the phone never pauses or fails the session", settings.noPauseEnabled) { on ->
+            SwitchRow(Icons.Filled.Pause, "No pause mode", "Lifting the phone never pauses or fails the session", settings.noPauseEnabled) { on ->
                 viewModel.update { it.copy(noPauseEnabled = on) }
             }
         }

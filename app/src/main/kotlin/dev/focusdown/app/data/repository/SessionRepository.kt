@@ -41,7 +41,7 @@ class SessionRepository(private val database: AppDatabase) {
 
     suspend fun ensureSeeded() {
         if (categoryDao.count() == 0) {
-            categoryDao.insertAll(DefaultCategories.all.map { it.toEntity() })
+            categoryDao.insertAll(DefaultCategories.all.mapIndexed { index, it -> it.toEntity(index) })
         }
         if (presetDao.count() == 0) {
             presetDao.insertAll(DEFAULT_PRESET_MINUTES.map { PresetEntity(it) })
@@ -51,7 +51,7 @@ class SessionRepository(private val database: AppDatabase) {
     /** Adds a user-defined category and returns it, ready to be selected immediately. */
     suspend fun addCategory(label: String): SessionCategory {
         val category = SessionCategory(id = "custom_${System.nanoTime()}", label = label)
-        categoryDao.insert(category.toEntity())
+        categoryDao.insert(category.toEntity(position = categoryDao.nextPosition()))
         return category
     }
 
@@ -68,6 +68,11 @@ class SessionRepository(private val database: AppDatabase) {
     suspend fun deletePreset(minutes: Int) = presetDao.delete(minutes)
 
     suspend fun renameCategory(id: String, label: String) = categoryDao.rename(id, label)
+
+    /** Saves a new display order: [orderedIds] first to last. */
+    suspend fun reorderCategories(orderedIds: List<String>) = database.withTransaction {
+        orderedIds.forEachIndexed { index, id -> categoryDao.setPosition(id, index) }
+    }
 
     /**
      * Deletes a category. Its past sessions are kept and become uncategorized — done
@@ -140,7 +145,14 @@ class SessionRepository(private val database: AppDatabase) {
      * @return how many sessions were actually added.
      */
     suspend fun mergeBackup(snapshot: BackupSnapshot): Int {
-        categoryDao.insertAll(snapshot.categories.map { it.toEntity() })
+        // New categories from the backup go after the existing ones, in the backup's order.
+        val existingIds = categoryDao.getAll().map { it.id }.toSet()
+        val firstNewPosition = categoryDao.nextPosition()
+        categoryDao.insertAll(
+            snapshot.categories
+                .filter { it.id !in existingIds }
+                .mapIndexed { index, it -> it.toEntity(firstNewPosition + index) },
+        )
         presetDao.insertAll(snapshot.presetMinutes.filter { it > 0 }.map { PresetEntity(it) })
 
         val knownCategoryIds = categoryDao.getAll().map { it.id }.toSet()
@@ -171,7 +183,7 @@ class SessionRepository(private val database: AppDatabase) {
     )
 
     private fun CategoryEntity.toDomain() = SessionCategory(id = id, label = label)
-    private fun SessionCategory.toEntity() = CategoryEntity(id = id, label = label)
+    private fun SessionCategory.toEntity(position: Int) = CategoryEntity(id = id, label = label, position = position)
 
     private companion object {
         val DEFAULT_PRESET_MINUTES = listOf(15, 25, 30, 45, 60)

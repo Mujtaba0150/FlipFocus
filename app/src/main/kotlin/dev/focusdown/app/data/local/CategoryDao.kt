@@ -8,11 +8,19 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface CategoryDao {
-    @Query("SELECT * FROM categories ORDER BY rowid ASC")
+    // rowid breaks ties, so rows sharing a position keep their creation order.
+    @Query("SELECT * FROM categories ORDER BY position ASC, rowid ASC")
     fun observeAll(): Flow<List<CategoryEntity>>
 
-    @Query("SELECT * FROM categories ORDER BY rowid ASC")
+    @Query("SELECT * FROM categories ORDER BY position ASC, rowid ASC")
     suspend fun getAll(): List<CategoryEntity>
+
+    /** The position a newly added category should take, i.e. after every existing one. */
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM categories")
+    suspend fun nextPosition(): Int
+
+    @Query("UPDATE categories SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: String, position: Int)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(category: CategoryEntity)

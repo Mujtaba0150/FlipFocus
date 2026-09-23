@@ -4,12 +4,13 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.focusdown.app.domain.model.DefaultCategories
 
 @Database(
     entities = [CategoryEntity::class, PresetEntity::class, SessionEntity::class],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,10 +33,10 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "facedown.db",
                 )
-                    // Pre-release: no shipped installs to preserve data for yet, so a schema
-                    // bump just recreates the DB instead of needing a real Migration written
-                    // for it. Replace this with real migrations once there's a release to
-                    // support upgrading from.
+                    // Real migrations from version 2 on, so history survives upgrades. The
+                    // destructive fallback only covers the pre-release v1 schema, which no
+                    // install should still be on.
+                    .addMigrations(MIGRATION_2_3)
                     .fallbackToDestructiveMigration()
                     .addCallback(SeedDefaultsCallback)
                     .build()
@@ -49,13 +50,30 @@ abstract class AppDatabase : RoomDatabase() {
  * a destructive migration). Doing it here rather than lazily from a ViewModel means the very
  * first query the UI runs already sees them — no empty first screen.
  */
+/**
+ * v2 → v3: categories gain a `position` column for drag-to-reorder. Existing categories are
+ * numbered in their current (creation) order, so nothing visibly moves on upgrade.
+ */
+private val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE categories ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
+        db.execSQL(
+            "UPDATE categories SET position = " +
+                "(SELECT COUNT(*) FROM categories AS earlier WHERE earlier.rowid < categories.rowid)",
+        )
+    }
+}
+
 private object SeedDefaultsCallback : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) = seed(db)
     override fun onDestructiveMigration(db: SupportSQLiteDatabase) = seed(db)
 
     private fun seed(db: SupportSQLiteDatabase) {
-        DefaultCategories.all.forEach {
-            db.execSQL("INSERT OR IGNORE INTO categories (id, label) VALUES (?, ?)", arrayOf<Any>(it.id, it.label))
+        DefaultCategories.all.forEachIndexed { index, it ->
+            db.execSQL(
+                "INSERT OR IGNORE INTO categories (id, label, position) VALUES (?, ?, ?)",
+                arrayOf<Any>(it.id, it.label, index),
+            )
         }
         listOf(15, 25, 30, 45, 60).forEach {
             db.execSQL("INSERT OR IGNORE INTO presets (minutes) VALUES (?)", arrayOf<Any>(it))

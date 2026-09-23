@@ -65,6 +65,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { sessionRepository.renameCategory(category.id, trimmed) }
     }
 
+    fun reorderCategories(orderedIds: List<String>) {
+        viewModelScope.launch { sessionRepository.reorderCategories(orderedIds) }
+    }
+
     fun deleteCategory(category: SessionCategory) {
         if (categories.value.size <= 1) return
         viewModelScope.launch { sessionRepository.deleteCategory(category.id) }

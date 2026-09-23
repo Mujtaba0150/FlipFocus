@@ -76,6 +76,9 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
+/** Gap between rows inside a [SettingsGroup]. */
+val GROUP_ROW_SPACING = 2.dp
+
 /** A rounded group of rows, like the system settings app. */
 @Composable
 fun SettingsGroup(content: @Composable () -> Unit) {
@@ -84,7 +87,7 @@ fun SettingsGroup(content: @Composable () -> Unit) {
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) { content() }
+        Column(verticalArrangement = Arrangement.spacedBy(GROUP_ROW_SPACING)) { content() }
     }
 }
 

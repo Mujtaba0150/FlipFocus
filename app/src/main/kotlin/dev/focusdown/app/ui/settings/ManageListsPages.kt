@@ -32,6 +32,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
+import dev.focusdown.app.ui.components.GROUP_ROW_SPACING
+import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -139,28 +156,30 @@ internal fun CategoriesPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
         SubPageHeader("Categories", "What a session counts as", onBack)
 
         SectionLabel("Categories")
-        SettingsGroup {
-            categories.forEach { category ->
-                ManageRow(
-                    leading = {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(categoryColor(category, scheme)),
-                        )
-                    },
-                    title = category.label,
-                    onEdit = { renaming = category },
-                    onDelete = { deleting = category },
-                    canDelete = categories.size > 1,
-                )
-            }
+        ReorderableCategories(
+            categories = categories,
+            onReorder = viewModel::reorderCategories,
+        ) { category, handle ->
+            ManageRow(
+                leading = {
+                    Box(
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .background(categoryColor(category, scheme)),
+                    )
+                },
+                title = category.label,
+                onEdit = { renaming = category },
+                onDelete = { deleting = category },
+                canDelete = categories.size > 1,
+                dragHandle = handle,
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
         AddButton("Add category") { adding = true }
-        Hint("Renaming a category updates every session logged with it.")
+        Hint("Drag \u2807\u2807 (or long-press a row) to reorder \u2014 the Timer screen follows this order. Renaming a category updates every session logged with it.")
     }
 
     if (adding) {
@@ -230,6 +249,84 @@ private fun NameDialog(
     )
 }
 
+/**
+ * Drag-to-reorder for a short list. Each row can be dragged by its handle straight away, or by
+ * long-pressing anywhere on it; the other rows swap past it as it crosses their midpoints, and
+ * the new order is saved once, on release.
+ */
+@Composable
+private fun ReorderableCategories(
+    categories: List<SessionCategory>,
+    onReorder: (List<String>) -> Unit,
+    row: @Composable (category: SessionCategory, dragHandle: Modifier) -> Unit,
+) {
+    // Local copy that moves live while dragging; resynced whenever the saved list changes.
+    var order by remember(categories) { mutableStateOf(categories) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    var rowStep by remember { mutableFloatStateOf(0f) }
+    val spacing = with(LocalDensity.current) { GROUP_ROW_SPACING.toPx() }
+    val haptics = LocalHapticFeedback.current
+
+    fun start(id: String) {
+        draggingId = id
+        dragOffset = 0f
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    fun drag(id: String, dy: Float) {
+        dragOffset += dy
+        val from = order.indexOfFirst { it.id == id }
+        if (from < 0 || rowStep <= 0f) return
+        val to = (from + (dragOffset / rowStep).roundToInt()).coerceIn(0, order.lastIndex)
+        if (to != from) {
+            order = order.toMutableList().apply { add(to, removeAt(from)) }
+            dragOffset -= (to - from) * rowStep
+        }
+    }
+
+    fun end() {
+        draggingId = null
+        dragOffset = 0f
+        if (order.map { it.id } != categories.map { it.id }) onReorder(order.map { it.id })
+    }
+
+    SettingsGroup {
+        order.forEach { category ->
+            // Keyed so a row keeps its composition (and its in-progress gesture) as it moves.
+            key(category.id) {
+                val dragging = draggingId == category.id
+                val gestures: suspend PointerInputScope.(Boolean) -> Unit = { afterLongPress ->
+                    val onStart: (Offset) -> Unit = { start(category.id) }
+                    val onDrag: (PointerInputChange, Offset) -> Unit = { change, amount ->
+                        change.consume()
+                        drag(category.id, amount.y)
+                    }
+                    if (afterLongPress) {
+                        detectDragGesturesAfterLongPress(onDragStart = onStart, onDrag = onDrag, onDragEnd = ::end, onDragCancel = ::end)
+                    } else {
+                        detectDragGestures(onDragStart = onStart, onDrag = onDrag, onDragEnd = ::end, onDragCancel = ::end)
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (dragging) dragOffset else 0f
+                            shadowElevation = if (dragging) 12.dp.toPx() else 0f
+                            scaleX = if (dragging) 1.02f else 1f
+                            scaleY = if (dragging) 1.02f else 1f
+                        }
+                        .onSizeChanged { rowStep = it.height + spacing }
+                        .pointerInput(category.id) { gestures(true) },
+                ) {
+                    row(category, Modifier.pointerInput(category.id) { gestures(false) })
+                }
+            }
+        }
+    }
+}
+
 // ---- Shared bits ------------------------------------------------------------------------
 
 @Composable
@@ -239,12 +336,23 @@ private fun ManageRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     canDelete: Boolean,
+    /** When set, shows a drag handle that this modifier makes draggable. */
+    dragHandle: Modifier? = null,
 ) {
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = if (dragHandle != null) 4.dp else 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (dragHandle != null) {
+                Box(modifier = dragHandle.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.DragIndicator,
+                        contentDescription = "Drag to reorder $title",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) { leading() }
             Spacer(modifier = Modifier.width(20.dp))
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))

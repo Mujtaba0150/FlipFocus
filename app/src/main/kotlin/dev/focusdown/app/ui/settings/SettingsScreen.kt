@@ -85,6 +85,10 @@ import androidx.compose.material3.LocalContentColor
 import dev.focusdown.app.ui.components.RingStyleIcon
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material3.RadioButton
+import dev.focusdown.app.data.settings.AppLanguage
+import dev.focusdown.app.data.settings.AppLanguages
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -158,6 +162,7 @@ fun SettingsRoute(
 @Composable
 private fun MainPage(onNavigate: (SettingsPage) -> Unit) {
     val context = LocalContext.current
+    var showLanguagePicker by remember { mutableStateOf(false) }
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
     }
@@ -171,6 +176,12 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit) {
             SettingsRow(Icons.Filled.Timer, "Durations", "Add, edit or remove quick-pick times", onClick = { onNavigate(SettingsPage.DURATIONS) })
             SettingsRow(Icons.Filled.Category, "Categories", "Add, rename or remove categories", onClick = { onNavigate(SettingsPage.CATEGORIES) })
             SettingsRow(Icons.Filled.Palette, "Appearance", "Theme, colours, ring style", onClick = { onNavigate(SettingsPage.APPEARANCE) })
+            SettingsRow(
+                icon = Icons.Filled.Language,
+                title = "Language",
+                subtitle = AppLanguages.current()?.nativeName ?: "System default",
+                onClick = { showLanguagePicker = true },
+            )
         }
 
         SectionLabel("Support")
@@ -192,6 +203,44 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit) {
             SettingsRow(Icons.Filled.Info, "About", "Version $version")
         }
     }
+
+    if (showLanguagePicker) {
+        LanguagePickerDialog(onDismiss = { showLanguagePicker = false })
+    }
+}
+
+/** Radio list of languages; picking one applies it straight away (the screen is recreated). */
+@Composable
+private fun LanguagePickerDialog(onDismiss: () -> Unit) {
+    val current = remember { AppLanguages.current() }
+    val options: List<AppLanguage?> = listOf(null) + AppLanguages.supported
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Language") },
+        text = {
+            Column {
+                options.forEach { option ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                onDismiss()
+                                if (option != current) AppLanguages.apply(option)
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = option == current, onClick = null, modifier = Modifier.padding(12.dp))
+                        Text(option?.nativeName ?: "System default", style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 // ---- Timer options ----------------------------------------------------------------------

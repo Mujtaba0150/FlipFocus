@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      AppCompat theme so AppCompatDelegate (per-app languages) can recreate the activity.
+      The visible look comes from Compose (FaceDownOssTheme); this only covers the window
+      before Compose draws, so it just follows the system light/dark setting.
+    -->
+    <style name="Theme.FaceDownOSS" parent="Theme.AppCompat.DayNight.NoActionBar" />
+</resources>

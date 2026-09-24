@@ -86,6 +86,10 @@ dependencies {
     implementation("androidx.room:room-ktx:2.6.1")
     kapt("androidx.room:room-compiler:2.6.1")
 
+    // Per-app language (AppCompatDelegate.setApplicationLocales) on Android 8+; on 13+ it
+    // delegates to the system's per-app language setting.
+    implementation("androidx.appcompat:appcompat:1.7.0")
+
     // App settings (theme, ring style, timer options) — small key/value store with a Flow API.
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     // Writing backups into a user-chosen folder (Storage Access Framework tree URI).

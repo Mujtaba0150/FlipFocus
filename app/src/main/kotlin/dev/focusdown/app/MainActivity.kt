@@ -5,7 +5,7 @@ import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,7 +51,9 @@ import dev.focusdown.app.ui.settings.SettingsRoute
 import dev.focusdown.app.ui.stats.StatsRoute
 import dev.focusdown.app.ui.theme.FaceDownOssTheme
 
-class MainActivity : ComponentActivity() {
+// AppCompatActivity (not plain ComponentActivity) so per-app language changes made through
+// AppCompatDelegate are applied by recreating the activity on Android 12 and below.
+class MainActivity : AppCompatActivity() {
 
     // Best-effort ask: if denied, the session notification just isn't visible; tracking still works.
     private val requestNotificationPermission =

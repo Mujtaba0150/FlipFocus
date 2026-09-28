@@ -61,6 +61,9 @@ import dev.focusdown.app.ui.components.SectionLabel
 import dev.focusdown.app.ui.components.SettingsGroup
 import dev.focusdown.app.ui.components.SubPageHeader
 import dev.focusdown.app.ui.stats.categoryColor
+import androidx.compose.ui.res.stringResource
+import dev.focusdown.app.R
+import dev.focusdown.app.ui.components.displayLabel
 
 // ---- Durations --------------------------------------------------------------------------
 
@@ -72,14 +75,14 @@ internal fun DurationsPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
     var editing by remember { mutableStateOf<Int?>(null) }
 
     Column {
-        SubPageHeader("Durations", "Quick picks on the Timer screen", onBack)
+        SubPageHeader(stringResource(R.string.durations), stringResource(R.string.durations_subtitle), onBack)
 
-        SectionLabel("Presets")
+        SectionLabel(stringResource(R.string.presets))
         SettingsGroup {
             presets.forEach { minutes ->
                 ManageRow(
                     leading = { Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                    title = "$minutes min",
+                    title = stringResource(R.string.preset_minutes, minutes),
                     onEdit = { editing = minutes },
                     onDelete = { viewModel.deletePreset(minutes) },
                     canDelete = presets.size > 1,
@@ -88,18 +91,18 @@ internal fun DurationsPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        AddButton("Add duration") { adding = true }
-        Hint("For a one-off time, tap the number in the middle of the Timer ring — it won't be saved here.")
+        AddButton(stringResource(R.string.add_duration)) { adding = true }
+        Hint(stringResource(R.string.durations_hint))
     }
 
     if (adding) {
-        MinutesDialog(title = "Add duration", initial = null, confirmLabel = "Add", existing = presets, onDismiss = { adding = false }) {
+        MinutesDialog(title = stringResource(R.string.add_duration), initial = null, confirmLabel = stringResource(R.string.add), existing = presets, onDismiss = { adding = false }) {
             viewModel.addPreset(it)
             adding = false
         }
     }
     editing?.let { old ->
-        MinutesDialog(title = "Edit duration", initial = old, confirmLabel = "Save", existing = presets - old, onDismiss = { editing = null }) {
+        MinutesDialog(title = stringResource(R.string.edit_duration), initial = old, confirmLabel = stringResource(R.string.save), existing = presets - old, onDismiss = { editing = null }) {
             viewModel.editPreset(old, it)
             editing = null
         }
@@ -128,16 +131,16 @@ private fun MinutesDialog(
             OutlinedTextField(
                 value = field,
                 onValueChange = { field = it.copy(text = it.text.filter(Char::isDigit).take(3)) },
-                label = { Text("Minutes") },
+                label = { Text(stringResource(R.string.minutes)) },
                 modifier = Modifier.autoFocus(),
                 singleLine = true,
                 isError = duplicate,
-                supportingText = { if (duplicate) Text("You already have a $minutes min preset") },
+                supportingText = { if (duplicate) Text(stringResource(R.string.duplicate_preset, minutes ?: 0)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
         },
         confirmButton = { TextButton(onClick = { minutes?.let(onConfirm) }, enabled = valid) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -153,9 +156,9 @@ internal fun CategoriesPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
 
     Column {
-        SubPageHeader("Categories", "What a session counts as", onBack)
+        SubPageHeader(stringResource(R.string.categories), stringResource(R.string.categories_subtitle), onBack)
 
-        SectionLabel("Categories")
+        SectionLabel(stringResource(R.string.categories))
         ReorderableCategories(
             categories = categories,
             onReorder = viewModel::reorderCategories,
@@ -169,7 +172,7 @@ internal fun CategoriesPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
                             .background(categoryColor(category, scheme)),
                     )
                 },
-                title = category.label,
+                title = category.displayLabel(),
                 onEdit = { renaming = category },
                 onDelete = { deleting = category },
                 canDelete = categories.size > 1,
@@ -178,40 +181,43 @@ internal fun CategoriesPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        AddButton("Add category") { adding = true }
-        Hint("Drag \u2807\u2807 (or long-press a row) to reorder \u2014 the Timer screen follows this order. Renaming a category updates every session logged with it.")
+        AddButton(stringResource(R.string.add_category)) { adding = true }
+        Hint(stringResource(R.string.categories_hint))
     }
 
     if (adding) {
-        NameDialog(title = "Add category", initial = "", confirmLabel = "Add", existing = categories.map { it.label }, onDismiss = { adding = false }) {
+        NameDialog(title = stringResource(R.string.add_category), initial = "", confirmLabel = stringResource(R.string.add), existing = categories.map { it.displayLabel() }, onDismiss = { adding = false }) {
             viewModel.addCategory(it)
             adding = false
         }
     }
     renaming?.let { category ->
+        val shownName = category.displayLabel()
         NameDialog(
-            title = "Rename category",
-            initial = category.label,
-            confirmLabel = "Save",
-            existing = categories.filter { it.id != category.id }.map { it.label },
+            title = stringResource(R.string.rename_category),
+            initial = shownName,
+            confirmLabel = stringResource(R.string.save),
+            existing = categories.filter { it.id != category.id }.map { it.displayLabel() },
             onDismiss = { renaming = null },
         ) {
-            viewModel.renameCategory(category, it)
+            // Saving the name unchanged keeps a built-in category translatable.
+            if (it != shownName) viewModel.renameCategory(category, it)
             renaming = null
         }
     }
     deleting?.let { category ->
+        val shownName = category.displayLabel()
         AlertDialog(
             onDismissRequest = { deleting = null },
-            title = { Text("Delete “${category.label}”?") },
-            text = { Text("Sessions logged as ${category.label} are kept, but will show as Uncategorized.") },
+            title = { Text(stringResource(R.string.delete_category_title, shownName)) },
+            text = { Text(stringResource(R.string.delete_category_body, shownName)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteCategory(category)
                     deleting = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -237,15 +243,15 @@ private fun NameDialog(
             OutlinedTextField(
                 value = field,
                 onValueChange = { field = it.copy(text = it.text.take(24)) },
-                label = { Text("Name") },
+                label = { Text(stringResource(R.string.name)) },
                 modifier = Modifier.autoFocus(),
                 singleLine = true,
                 isError = duplicate,
-                supportingText = { if (duplicate) Text("That category already exists") },
+                supportingText = { if (duplicate) Text(stringResource(R.string.duplicate_category)) },
             )
         },
         confirmButton = { TextButton(onClick = { onConfirm(trimmed) }, enabled = valid) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -348,7 +354,7 @@ private fun ManageRow(
                 Box(modifier = dragHandle.size(48.dp), contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Filled.DragIndicator,
-                        contentDescription = "Drag to reorder $title",
+                        contentDescription = stringResource(R.string.drag_to_reorder_description, title),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -356,11 +362,11 @@ private fun ManageRow(
             Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) { leading() }
             Spacer(modifier = Modifier.width(20.dp))
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Edit $title") }
+            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit_item_description, title)) }
             IconButton(onClick = onDelete, enabled = canDelete) {
                 Icon(
                     Icons.Outlined.Delete,
-                    contentDescription = "Delete $title",
+                    contentDescription = stringResource(R.string.delete_item_description, title),
                     tint = if (canDelete) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f),
                 )
             }

@@ -9,16 +9,16 @@ enum class RingStyle { WAVY, SOLID, DASHED }
  * Mirrors MaterialKolor's `PaletteStyle` by name, kept as our own enum so the persisted
  * value doesn't depend on a third-party enum's ordering.
  */
-enum class PaletteStyleOption(val label: String) {
-    TonalSpot("Tonal"),
-    Vibrant("Vibrant"),
-    Expressive("Expressive"),
-    Rainbow("Rainbow"),
-    FruitSalad("Fruit salad"),
-    Fidelity("Fidelity"),
-    Content("Content"),
-    Neutral("Neutral"),
-    Monochrome("Monochrome"),
+enum class PaletteStyleOption {
+    TonalSpot,
+    Vibrant,
+    Expressive,
+    Rainbow,
+    FruitSalad,
+    Fidelity,
+    Content,
+    Neutral,
+    Monochrome,
 }
 
 data class RingSettings(

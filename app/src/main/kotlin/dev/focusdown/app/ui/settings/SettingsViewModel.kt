@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import androidx.annotation.StringRes
+import dev.focusdown.app.R
 
 class SettingsViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -99,13 +101,20 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     // ---- Data ------------------------------------------------------------------------
 
-    fun exportCsv(uri: Uri) = runDataTask("Exported to CSV") { backupManager.exportCsv(uri) }
+    fun exportCsv(uri: Uri) = runDataTask(R.string.toast_exported_csv) { backupManager.exportCsv(uri) }
 
-    fun exportJson(uri: Uri) = runDataTask("Backup saved") { backupManager.exportJson(uri) }
+    fun exportJson(uri: Uri) = runDataTask(R.string.toast_backup_saved) { backupManager.exportJson(uri) }
 
     fun importJson(uri: Uri) = runDataTask(null) {
         val added = backupManager.importJson(uri)
-        toast(if (added == 0) "Nothing new to import" else "Imported $added session${if (added == 1) "" else "s"}")
+        val resources = getApplication<Application>().resources
+        toast(
+            if (added == 0) {
+                resources.getString(R.string.toast_nothing_to_import)
+            } else {
+                resources.getQuantityString(R.plurals.toast_imported, added, added)
+            },
+        )
     }
 
     fun setAutoBackupFolder(uri: Uri?) {
@@ -119,21 +128,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             runCatching { resolver.takePersistableUriPermission(uri, flags) }
         }
         update { it.copy(autoBackupFolderUri = uri?.toString()) }
-        if (uri != null) runDataTask("Auto-backup on — first backup written") { backupManager.backupToFolder(uri) }
+        if (uri != null) runDataTask(R.string.toast_auto_backup_on) { backupManager.backupToFolder(uri) }
     }
 
     fun backupNow() {
         val folder = settings.value?.autoBackupFolderUri ?: return
-        runDataTask("Backed up") { backupManager.backupToFolder(Uri.parse(folder)) }
+        runDataTask(R.string.toast_backed_up) { backupManager.backupToFolder(Uri.parse(folder)) }
     }
 
-    fun clearHistory() = runDataTask("History cleared") { sessionRepository.clearHistory() }
+    fun clearHistory() = runDataTask(R.string.toast_history_cleared) { sessionRepository.clearHistory() }
 
-    private fun runDataTask(successMessage: String?, block: suspend () -> Unit) {
+    private fun runDataTask(@StringRes successMessage: Int?, block: suspend () -> Unit) {
         viewModelScope.launch {
+            val app = getApplication<Application>()
             runCatching { block() }
-                .onSuccess { successMessage?.let(::toast) }
-                .onFailure { toast(it.message ?: "Something went wrong") }
+                .onSuccess { successMessage?.let { toast(app.getString(it)) } }
+                .onFailure { toast(it.message ?: app.getString(R.string.error_generic)) }
         }
     }
 

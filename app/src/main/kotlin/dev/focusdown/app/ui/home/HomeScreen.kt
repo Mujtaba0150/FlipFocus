@@ -53,6 +53,10 @@ import dev.focusdown.app.ui.components.autoFocus
 import dev.focusdown.app.ui.components.selectedAll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.focusdown.app.R
+import dev.focusdown.app.ui.components.displayLabel
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -71,9 +75,8 @@ import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.ui.components.FocusRing
 import dev.focusdown.app.ui.components.ScreenTitle
-import java.text.SimpleDateFormat
+import android.text.format.DateFormat
 import java.util.Date
-import java.util.Locale
 
 @Composable
 fun HomeRoute(
@@ -264,7 +267,8 @@ private fun SetupContent(
     // Tapping the number in the ring sets a one-off duration that isn't saved as a preset.
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
 
-    val endsAtLabel = selectedMinutes?.let { "Ends at ${formatEndTime(it * 60L)}" } ?: "Ends at --:--"
+    val endsAtLabel = selectedMinutes?.let { stringResource(R.string.ends_at, formatEndTime(it * 60L)) }
+        ?: stringResource(R.string.ends_at_unknown)
 
     // Two rows of roughly equal width; presets are added/edited in Settings → Durations.
     val splitIndex = (presetMinutes.size + 1) / 2
@@ -285,20 +289,20 @@ private fun SetupContent(
 
         Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             WithTooltip(
-                tooltipText = "Once the timer ends, keep counting until you pick your phone back up to finish",
+                tooltipText = stringResource(R.string.overtime_tooltip),
             ) {
                 SlashToggleIconButton(
                     icon = Icons.Filled.MoreTime,
-                    contentDescription = "Overtime",
+                    contentDescription = stringResource(R.string.overtime),
                     checked = overtimeEnabled,
                     onCheckedChange = onOvertimeToggled,
                 )
             }
 
-            WithTooltip(tooltipText = "Silence notifications automatically while your phone is face down") {
+            WithTooltip(tooltipText = stringResource(R.string.dnd_tooltip)) {
                 SlashToggleIconButton(
                     icon = Icons.Outlined.DoNotDisturbOn,
-                    contentDescription = "Do Not Disturb while focused",
+                    contentDescription = stringResource(R.string.dnd_toggle_description),
                     checked = dndEnabled,
                     onCheckedChange = handleDndToggle,
                 )
@@ -307,11 +311,11 @@ private fun SetupContent(
             // Shown as "pause on pickup": a plain pause icon while pausing is allowed, slashed
             // (= "no pause") once No pause mode is on, so the slash reads the right way round.
             WithTooltip(
-                tooltipText = "Pause on pickup \u2014 turn off for No pause mode, where the timer keeps running when you lift your phone",
+                tooltipText = stringResource(R.string.pause_toggle_tooltip),
             ) {
                 SlashToggleIconButton(
                     icon = Icons.Filled.Pause,
-                    contentDescription = if (noPauseEnabled) "No pause mode on" else "Pause when lifted",
+                    contentDescription = stringResource(if (noPauseEnabled) R.string.no_pause_toggle_on_description else R.string.pause_toggle_on_description),
                     checked = !noPauseEnabled,
                     onCheckedChange = { pauseAllowed -> onNoPauseToggled(!pauseAllowed) },
                 )
@@ -350,25 +354,25 @@ private fun SetupContent(
                     .weight(1f)
                     .height(56.dp),
             ) {
-                WithTooltip(tooltipText = "Begin the session with the selected duration and settings") {
+                WithTooltip(tooltipText = stringResource(R.string.start_tooltip)) {
                     Button(
                         onClick = { selectedMinutes?.let(onPresetSelected) },
                         enabled = selectedMinutes != null,
                         modifier = Modifier.fillMaxSize(),
                     ) {
-                        Text("Start")
+                        Text(stringResource(R.string.start))
                     }
                 }
             }
 
             Box(modifier = Modifier.size(56.dp)) {
-                WithTooltip(tooltipText = "No timer \u2014 starts immediately and runs until you pick your phone back up") {
+                WithTooltip(tooltipText = stringResource(R.string.freehand_tooltip)) {
                     Button(
                         onClick = onFreehandSelected,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(0.dp),
                     ) {
-                        Icon(Icons.Filled.AllInclusive, contentDescription = "Start freehand")
+                        Icon(Icons.Filled.AllInclusive, contentDescription = stringResource(R.string.freehand_description))
                     }
                 }
             }
@@ -404,7 +408,7 @@ private fun SetupContent(
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ScreenTitle("Timer")
+                ScreenTitle(stringResource(R.string.tab_timer))
                 Spacer(modifier = Modifier.height(16.dp))
                 heroBlock(250.dp)
                 Spacer(modifier = Modifier.weight(1f))
@@ -416,8 +420,8 @@ private fun SetupContent(
     if (showCustomDialog) {
         CustomDurationDialog(
             initialMinutes = selectedMinutes,
-            title = "Set duration",
-            confirmLabel = "Set",
+            title = stringResource(R.string.set_duration),
+            confirmLabel = stringResource(R.string.set),
             onConfirm = { minutes ->
                 selectedMinutes = minutes
                 showCustomDialog = false
@@ -429,12 +433,9 @@ private fun SetupContent(
     if (showDndAccessDialog) {
         AlertDialog(
             onDismissRequest = { showDndAccessDialog = false },
-            title = { Text("Allow Do Not Disturb access") },
+            title = { Text(stringResource(R.string.dnd_access_title)) },
             text = {
-                Text(
-                    "This needs Do Not Disturb access to silence notifications during a focus " +
-                        "session. You'll be taken to system settings to grant it.",
-                )
+                Text(stringResource(R.string.dnd_access_body))
             },
             confirmButton = {
                 TextButton(
@@ -443,11 +444,11 @@ private fun SetupContent(
                         context.startActivity(dndAccessSettingsIntent())
                     },
                 ) {
-                    Text("Open Settings")
+                    Text(stringResource(R.string.open_settings))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDndAccessDialog = false }) { Text("Not now") }
+                TextButton(onClick = { showDndAccessDialog = false }) { Text(stringResource(R.string.not_now)) }
             },
         )
     }
@@ -472,7 +473,7 @@ private fun DurationRing(
             Column(
                 modifier = Modifier
                     .clip(RoundedCornerShape(20.dp))
-                    .clickable(onClickLabel = "Set a custom duration", onClick = onEditDuration)
+                    .clickable(onClickLabel = stringResource(R.string.set_custom_duration_action), onClick = onEditDuration)
                     .padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -483,7 +484,7 @@ private fun DurationRing(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (selectedMinutes == 1) "min" else "mins",
+                        text = pluralStringResource(R.plurals.minutes_unit, selectedMinutes ?: 0),
                         style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     )
                     Spacer(modifier = Modifier.width(4.dp))
@@ -516,7 +517,7 @@ private fun DurationChipRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
         presets.forEach { minutes ->
-            WithTooltip(tooltipText = "Ends at ${formatEndTime(minutes * 60L)}") {
+            WithTooltip(tooltipText = stringResource(R.string.ends_at, formatEndTime(minutes * 60L))) {
                 FilterChip(
                     selected = selectedMinutes == minutes,
                     onClick = { onPresetTapped(minutes) },
@@ -540,11 +541,11 @@ private fun CategoryRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         categories.forEach { category ->
-            WithTooltip(tooltipText = "Log this session as ${category.label}") {
+            WithTooltip(tooltipText = stringResource(R.string.log_as_tooltip, category.displayLabel())) {
                 FilterChip(
                     selected = category.id == selectedCategory.id,
                     onClick = { onCategorySelected(category) },
-                    label = { Text(category.label) },
+                    label = { Text(category.displayLabel()) },
                 )
             }
         }
@@ -621,16 +622,16 @@ private fun CustomDurationDialog(
                 OutlinedTextField(
                     value = field,
                     onValueChange = { input -> field = input.copy(text = input.text.filter(Char::isDigit).take(3)) },
-                    label = { Text("Minutes") },
+                    label = { Text(stringResource(R.string.minutes)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.autoFocus(),
                 )
                 Text(
                     text = if (minutes != null && minutes > 0) {
-                        "Ends at ${formatEndTime(minutes * 60L)}"
+                        stringResource(R.string.ends_at, formatEndTime(minutes * 60L))
                     } else {
-                        "Enter how many minutes to focus for"
+                        stringResource(R.string.enter_minutes_hint)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
@@ -645,7 +646,7 @@ private fun CustomDurationDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         },
     )
 }
@@ -690,13 +691,13 @@ private fun WaitingToStartContent(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("$secondsLeft", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
-                    Text("seconds", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.seconds_unit), style = MaterialTheme.typography.titleMedium)
                 }
             }
         },
         message = {
             Text(
-                text = "Flip your phone face down to begin",
+                text = stringResource(R.string.flip_to_begin),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -704,8 +705,8 @@ private fun WaitingToStartContent(
         },
         actions = {
             BottomActionButton(
-                label = "Cancel",
-                tooltipText = "Cancel before the session has even started \u2014 nothing is lost",
+                label = stringResource(R.string.cancel),
+                tooltipText = stringResource(R.string.cancel_before_start_tooltip),
                 onClick = onCancel,
             )
         },
@@ -751,7 +752,7 @@ private fun SessionLayout(
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ScreenTitle("Timer")
+                ScreenTitle(stringResource(R.string.tab_timer))
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -849,24 +850,24 @@ private fun SessionContent(
     }
 
     val (bigText, smallText) = when (state) {
-        is SessionUiState.Grace -> "${state.secondsLeft}" to "fail in"
-        is SessionUiState.Resuming -> "${state.secondsLeft}" to "flip to resume"
+        is SessionUiState.Grace -> "${state.secondsLeft}" to stringResource(R.string.fail_in)
+        is SessionUiState.Resuming -> "${state.secondsLeft}" to stringResource(R.string.flip_to_resume)
         else -> when {
-            target == null -> formatStopwatch(elapsed) to "elapsed"
-            inOvertime -> "+" + formatStopwatch(elapsed - target) to "overtime"
-            else -> formatStopwatch(target - elapsed) to "remaining"
+            target == null -> formatStopwatch(elapsed) to stringResource(R.string.elapsed)
+            inOvertime -> "+" + formatStopwatch(elapsed - target) to stringResource(R.string.overtime_lower)
+            else -> formatStopwatch(target - elapsed) to stringResource(R.string.remaining)
         }
     }
 
     val (headline, detail) = when (state) {
-        is SessionUiState.Grace -> "Keep focusing!" to "Put your phone back down to resume"
-        is SessionUiState.Paused -> "Paused" to "Picking up your phone won't count against you"
-        is SessionUiState.Resuming -> "Resuming" to "Flip your phone face down to carry on"
+        is SessionUiState.Grace -> stringResource(R.string.keep_focusing) to stringResource(R.string.put_back_down_to_resume)
+        is SessionUiState.Paused -> stringResource(R.string.paused) to stringResource(R.string.paused_detail)
+        is SessionUiState.Resuming -> stringResource(R.string.resuming) to stringResource(R.string.resuming_detail)
         is SessionUiState.Running -> when {
-            !state.isFaceDown -> "Phone lifted" to "No pause mode is on — the timer keeps running"
-            target == null -> "Freehand" to "Picking your phone up ends the session"
-            inOvertime -> "Overtime" to "Picking your phone up ends the session"
-            else -> "Timer in progress" to "Ends at ${formatEndTime(target - elapsed)}"
+            !state.isFaceDown -> stringResource(R.string.phone_lifted) to stringResource(R.string.phone_lifted_detail)
+            target == null -> stringResource(R.string.freehand) to stringResource(R.string.pickup_ends_session)
+            inOvertime -> stringResource(R.string.overtime) to stringResource(R.string.pickup_ends_session)
+            else -> stringResource(R.string.timer_in_progress) to stringResource(R.string.ends_at, formatEndTime(target - elapsed))
         }
     }
 
@@ -913,9 +914,9 @@ private fun SessionContent(
                 ) {
                     WithTooltip(
                         tooltipText = when (state) {
-                            is SessionUiState.Paused -> "Carry on — you'll be asked to flip your phone face down"
-                            is SessionUiState.Resuming -> "Stay paused"
-                            else -> "Freeze the timer without failing the session"
+                            is SessionUiState.Paused -> stringResource(R.string.resume_tooltip)
+                            is SessionUiState.Resuming -> stringResource(R.string.stay_paused)
+                            else -> stringResource(R.string.pause_tooltip)
                         },
                     ) {
                         Button(
@@ -933,9 +934,9 @@ private fun SessionContent(
                             Spacer(modifier = Modifier.size(8.dp))
                             Text(
                                 when (state) {
-                                    is SessionUiState.Paused -> "Resume"
-                                    is SessionUiState.Resuming -> "Stay paused"
-                                    else -> "Pause"
+                                    is SessionUiState.Paused -> stringResource(R.string.resume)
+                                    is SessionUiState.Resuming -> stringResource(R.string.stay_paused)
+                                    else -> stringResource(R.string.pause)
                                 },
                             )
                         }
@@ -949,9 +950,9 @@ private fun SessionContent(
                 ) {
                     WithTooltip(
                         tooltipText = if (canFail) {
-                            "Abandon this session — it will not be logged"
+                            stringResource(R.string.give_up_tooltip)
                         } else {
-                            "Stop now and log the time you've focused so far"
+                            stringResource(R.string.end_session_tooltip)
                         },
                     ) {
                         Button(
@@ -970,7 +971,7 @@ private fun SessionContent(
                                 ButtonDefaults.buttonColors()
                             },
                         ) {
-                            Text(if (canFail) "Give Up" else "End Session")
+                            Text(stringResource(if (canFail) R.string.give_up else R.string.end_session))
                         }
                     }
                 }
@@ -981,8 +982,8 @@ private fun SessionContent(
     if (showGiveUpConfirmation) {
         AlertDialog(
             onDismissRequest = { showGiveUpConfirmation = false },
-            title = { Text("Give up?") },
-            text = { Text("This session won't be logged if you give up now.") },
+            title = { Text(stringResource(R.string.give_up_title)) },
+            text = { Text(stringResource(R.string.give_up_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -990,11 +991,11 @@ private fun SessionContent(
                         onGiveUp()
                     },
                 ) {
-                    Text("Give Up")
+                    Text(stringResource(R.string.give_up))
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showGiveUpConfirmation = false }) { Text("Keep Going") }
+                TextButton(onClick = { showGiveUpConfirmation = false }) { Text(stringResource(R.string.keep_going)) }
             },
         )
     }
@@ -1010,10 +1011,10 @@ private fun SessionFailedDialog(onDismiss: () -> Unit) {
                     .fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Session failed", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.session_failed), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
-                    "You didn't put your phone back down in time, so this one wasn't logged.",
+                    stringResource(R.string.session_failed_body),
                     style = MaterialTheme.typography.bodyLarge,
                     textAlign = TextAlign.Center,
                 )
@@ -1024,7 +1025,7 @@ private fun SessionFailedDialog(onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .height(56.dp),
                 ) {
-                    Text("Done")
+                    Text(stringResource(R.string.done))
                 }
             }
         }
@@ -1057,7 +1058,7 @@ private fun SessionCompleteDialog(
                     .padding(24.dp)
                     .fillMaxWidth(),
             ) {
-                Text("Nice work!", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.nice_work), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
 
                 Spacer(modifier = Modifier.height(20.dp))
 
@@ -1065,18 +1066,18 @@ private fun SessionCompleteDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    StatBlock(value = formatDurationLong(result.focusedSeconds), label = "Focused")
+                    StatBlock(value = formatDurationLong(result.focusedSeconds), label = stringResource(R.string.focused))
                     StatBlock(
                         value = "${result.pickupCount}",
-                        label = if (result.pickupCount == 1) "Pickup" else "Pickups",
+                        label = pluralStringResource(R.plurals.pickups_label, result.pickupCount),
                     )
-                    StatBlock(value = selectedCategory.label, label = "Category")
+                    StatBlock(value = selectedCategory.displayLabel(), label = stringResource(R.string.category))
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Text(
-                    "Category",
+                    stringResource(R.string.category),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -1108,7 +1109,7 @@ private fun SessionCompleteDialog(
                         notes = it
                         onNotesChanged(it)
                     },
-                    label = { Text("Notes (optional)") },
+                    label = { Text(stringResource(R.string.notes_optional)) },
                     modifier = Modifier.fillMaxWidth(),
                     minLines = 2,
                 )
@@ -1121,7 +1122,7 @@ private fun SessionCompleteDialog(
                         .fillMaxWidth()
                         .height(56.dp),
                 ) {
-                    Text("Done")
+                    Text(stringResource(R.string.done))
                 }
             }
         }
@@ -1148,12 +1149,14 @@ private fun StatBlock(value: String, label: String) {
 }
 
 /** "25m 30s" style — used in the completion dialog's stat block. */
+@Composable
 private fun formatDurationLong(totalSeconds: Long): String {
-    val minutes = totalSeconds / 60
-    val seconds = totalSeconds % 60
-    return buildString {
-        if (minutes > 0) append("${minutes}m ")
-        append("${seconds}s")
+    val minutes = (totalSeconds / 60).toInt()
+    val seconds = (totalSeconds % 60).toInt()
+    return if (minutes > 0) {
+        stringResource(R.string.duration_m_s, minutes, seconds)
+    } else {
+        stringResource(R.string.duration_s, seconds)
     }
 }
 
@@ -1165,8 +1168,12 @@ private fun formatStopwatch(totalSeconds: Long): String {
     return if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%02d:%02d".format(minutes, seconds)
 }
 
-/** Wall-clock time-of-day [secondsFromNow] seconds from now, e.g. "3:45 PM". */
+/**
+ * Wall-clock time-of-day [secondsFromNow] seconds from now, e.g. "3:45 PM" — in the app's
+ * language and following the phone's 12/24-hour setting.
+ */
+@Composable
 private fun formatEndTime(secondsFromNow: Long): String {
     val endMillis = System.currentTimeMillis() + secondsFromNow.coerceAtLeast(0) * 1_000L
-    return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(endMillis))
+    return DateFormat.getTimeFormat(LocalContext.current).format(Date(endMillis))
 }

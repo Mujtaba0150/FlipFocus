@@ -116,6 +116,10 @@ import dev.focusdown.app.ui.components.SwitchRow
 import dev.focusdown.app.ui.theme.supportsDynamicColor
 import java.time.LocalDate
 import kotlin.math.roundToInt
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.focusdown.app.R
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 
@@ -168,39 +172,39 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit) {
     }
 
     Column {
-        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ScreenTitle("Settings") }
+        Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ScreenTitle(stringResource(R.string.tab_settings)) }
 
-        SectionLabel("Preferences")
+        SectionLabel(stringResource(R.string.preferences))
         SettingsGroup {
-            SettingsRow(Icons.Filled.Alarm, "Timer options", "Sounds, haptics, session defaults", onClick = { onNavigate(SettingsPage.TIMER) })
-            SettingsRow(Icons.Filled.Timer, "Durations", "Add, edit or remove quick-pick times", onClick = { onNavigate(SettingsPage.DURATIONS) })
-            SettingsRow(Icons.Filled.Category, "Categories", "Add, rename or remove categories", onClick = { onNavigate(SettingsPage.CATEGORIES) })
-            SettingsRow(Icons.Filled.Palette, "Appearance", "Theme, colours, ring style", onClick = { onNavigate(SettingsPage.APPEARANCE) })
+            SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
+            SettingsRow(Icons.Filled.Timer, stringResource(R.string.durations), stringResource(R.string.durations_row_subtitle), onClick = { onNavigate(SettingsPage.DURATIONS) })
+            SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) })
+            SettingsRow(Icons.Filled.Palette, stringResource(R.string.appearance), stringResource(R.string.appearance_subtitle), onClick = { onNavigate(SettingsPage.APPEARANCE) })
             SettingsRow(
                 icon = Icons.Filled.Language,
-                title = "Language",
-                subtitle = AppLanguages.current()?.nativeName ?: "System default",
+                title = stringResource(R.string.language),
+                subtitle = AppLanguages.current()?.nativeName ?: stringResource(R.string.system_default),
                 onClick = { showLanguagePicker = true },
             )
         }
 
-        SectionLabel("Support")
+        SectionLabel(stringResource(R.string.support))
         SettingsGroup {
-            SettingsRow(Icons.Filled.BugReport, "Report a bug", "Found an issue? Open one on GitHub", onClick = {
+            SettingsRow(Icons.Filled.BugReport, stringResource(R.string.report_bug), stringResource(R.string.report_bug_subtitle), onClick = {
                 context.openUrl("$REPO_URL/issues/new")
             })
-            SettingsRow(Icons.Filled.Code, "Source code", "FaceDown OSS is open source", onClick = { context.openUrl(REPO_URL) })
+            SettingsRow(Icons.Filled.Code, stringResource(R.string.source_code), stringResource(R.string.source_code_subtitle), onClick = { context.openUrl(REPO_URL) })
         }
 
-        SectionLabel("Data management")
+        SectionLabel(stringResource(R.string.data_management))
         SettingsGroup {
-            SettingsRow(Icons.Outlined.Storage, "Data", "Export, import, backup, delete", onClick = { onNavigate(SettingsPage.DATA) })
+            SettingsRow(Icons.Outlined.Storage, stringResource(R.string.data), stringResource(R.string.data_subtitle), onClick = { onNavigate(SettingsPage.DATA) })
         }
 
-        SectionLabel("About FaceDown OSS")
+        SectionLabel(stringResource(R.string.about_app))
         SettingsGroup {
-            SettingsRow(Icons.Filled.Groups, "Credits", "The people and libraries behind the app", onClick = { onNavigate(SettingsPage.CREDITS) })
-            SettingsRow(Icons.Filled.Info, "About", "Version $version")
+            SettingsRow(Icons.Filled.Groups, stringResource(R.string.credits), stringResource(R.string.credits_subtitle), onClick = { onNavigate(SettingsPage.CREDITS) })
+            SettingsRow(Icons.Filled.Info, stringResource(R.string.about), stringResource(R.string.version, version))
         }
     }
 
@@ -217,7 +221,7 @@ private fun LanguagePickerDialog(onDismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Language") },
+        title = { Text(stringResource(R.string.language)) },
         text = {
             Column {
                 options.forEach { option ->
@@ -233,13 +237,13 @@ private fun LanguagePickerDialog(onDismiss: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         RadioButton(selected = option == current, onClick = null, modifier = Modifier.padding(12.dp))
-                        Text(option?.nativeName ?: "System default", style = MaterialTheme.typography.bodyLarge)
+                        Text(option?.nativeName ?: stringResource(R.string.system_default), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
@@ -258,16 +262,16 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
     val toneTitle = remember(settings.alarmToneUri) { context.toneTitle(settings.alarmToneUri) }
 
     Column {
-        SubPageHeader("Timer options", "Settings", onBack)
+        SubPageHeader(stringResource(R.string.timer_options), stringResource(R.string.tab_settings), onBack)
 
-        SectionLabel("When the timer finishes")
+        SectionLabel(stringResource(R.string.when_timer_finishes))
         SettingsGroup {
-            SwitchRow(Icons.AutoMirrored.Filled.VolumeUp, "Play sound", "Chime when you reach your target", settings.playSound) { on ->
+            SwitchRow(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.play_sound), stringResource(R.string.play_sound_subtitle), settings.playSound) { on ->
                 viewModel.update { it.copy(playSound = on) }
             }
             SettingsRow(
                 icon = Icons.Filled.Alarm,
-                title = "Alarm tone",
+                title = stringResource(R.string.alarm_tone),
                 subtitle = toneTitle,
                 enabled = settings.playSound,
                 onClick = {
@@ -275,33 +279,33 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
                         putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION or RingtoneManager.TYPE_ALARM)
                         putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
                         putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
-                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Alarm tone")
+                        putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, context.getString(R.string.alarm_tone))
                         settings.alarmToneUri?.let { putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(it)) }
                     }
                     tonePicker.launch(intent)
                 },
             )
-            SwitchRow(Icons.Filled.Vibration, "Vibration", "Vibrate when you reach your target", settings.vibrate) { on ->
+            SwitchRow(Icons.Filled.Vibration, stringResource(R.string.vibration), stringResource(R.string.vibration_subtitle), settings.vibrate) { on ->
                 viewModel.update { it.copy(vibrate = on) }
             }
         }
 
-        SectionLabel("Session defaults")
+        SectionLabel(stringResource(R.string.session_defaults))
         Text(
-            "Same switches as the icons on the Timer screen.",
+            stringResource(R.string.session_defaults_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
         )
         SettingsGroup {
-            SwitchRow(Icons.Outlined.DoNotDisturbOn, "Do not disturb", "Silence interruptions while face down", settings.dndEnabled) { on ->
+            SwitchRow(Icons.Outlined.DoNotDisturbOn, stringResource(R.string.do_not_disturb), stringResource(R.string.do_not_disturb_subtitle), settings.dndEnabled) { on ->
                 if (on && !viewModel.hasDndAccess()) showDndAccessDialog = true
                 else viewModel.update { it.copy(dndEnabled = on) }
             }
-            SwitchRow(Icons.Filled.MoreTime, "Overtime", "Keep counting after the target until you pick up", settings.overtimeEnabled) { on ->
+            SwitchRow(Icons.Filled.MoreTime, stringResource(R.string.overtime), stringResource(R.string.overtime_subtitle), settings.overtimeEnabled) { on ->
                 viewModel.update { it.copy(overtimeEnabled = on) }
             }
-            SwitchRow(Icons.Filled.Pause, "No pause mode", "Lifting the phone never pauses or fails the session", settings.noPauseEnabled) { on ->
+            SwitchRow(Icons.Filled.Pause, stringResource(R.string.no_pause_mode), stringResource(R.string.no_pause_mode_subtitle), settings.noPauseEnabled) { on ->
                 viewModel.update { it.copy(noPauseEnabled = on) }
             }
         }
@@ -310,30 +314,31 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
     if (showDndAccessDialog) {
         AlertDialog(
             onDismissRequest = { showDndAccessDialog = false },
-            title = { Text("Allow Do Not Disturb access") },
-            text = { Text("FaceDown OSS needs Do Not Disturb access to silence notifications during a session.") },
+            title = { Text(stringResource(R.string.dnd_access_title)) },
+            text = { Text(stringResource(R.string.dnd_access_body_settings)) },
             confirmButton = {
                 TextButton(onClick = {
                     showDndAccessDialog = false
                     context.startActivity(viewModel.dndAccessSettingsIntent())
-                }) { Text("Open Settings") }
+                }) { Text(stringResource(R.string.open_settings)) }
             },
-            dismissButton = { TextButton(onClick = { showDndAccessDialog = false }) { Text("Not now") } },
+            dismissButton = { TextButton(onClick = { showDndAccessDialog = false }) { Text(stringResource(R.string.not_now)) } },
         )
     }
 }
 
 private fun Context.toneTitle(uri: String?): String {
-    if (uri == null) return "Default notification sound"
-    return runCatching { RingtoneManager.getRingtone(this, Uri.parse(uri))?.getTitle(this) }.getOrNull() ?: "Custom tone"
+    if (uri == null) return getString(R.string.default_notification_sound)
+    return runCatching { RingtoneManager.getRingtone(this, Uri.parse(uri))?.getTitle(this) }.getOrNull()
+        ?: getString(R.string.custom_tone)
 }
 
 // ---- Appearance -------------------------------------------------------------------------
 
-private enum class AppearanceTab(val label: String, val icon: ImageVector) {
-    THEME("Theme", Icons.Filled.DarkMode),
-    COLOURS("Colours", Icons.Filled.Palette),
-    RING("Ring", Icons.Filled.AllInclusive),
+private enum class AppearanceTab(@StringRes val label: Int, val icon: ImageVector) {
+    THEME(R.string.tab_theme, Icons.Filled.DarkMode),
+    COLOURS(R.string.tab_colours, Icons.Filled.Palette),
+    RING(R.string.tab_ring, Icons.Filled.AllInclusive),
 }
 
 /**
@@ -366,11 +371,11 @@ private fun AppearancePage(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilledTonalIconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                "Appearance",
+                stringResource(R.string.appearance),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
@@ -379,7 +384,7 @@ private fun AppearancePage(
             TextButton(onClick = { confirmReset = true }) {
                 Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Reset")
+                Text(stringResource(R.string.reset))
             }
         }
 
@@ -409,15 +414,15 @@ private fun AppearancePage(
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Reset appearance?") },
-            text = { Text("Theme, colours and ring style go back to their defaults. Your data isn't affected.") },
+            title = { Text(stringResource(R.string.reset_appearance_title)) },
+            text = { Text(stringResource(R.string.reset_appearance_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmReset = false
                     viewModel.resetAppearance()
-                }) { Text("Reset") }
+                }) { Text(stringResource(R.string.reset)) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -436,7 +441,7 @@ private fun AppearancePreview() {
             FocusRing(progress = 0.62f, animate = true, modifier = Modifier.size(128.dp)) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("25", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
-                    Text("mins", style = MaterialTheme.typography.labelMedium)
+                    Text(pluralStringResource(R.plurals.minutes_unit, 25), style = MaterialTheme.typography.labelMedium)
                 }
             }
             Spacer(modifier = Modifier.width(16.dp))
@@ -449,11 +454,11 @@ private fun AppearancePreview() {
                         .fillMaxWidth()
                         .height(40.dp),
                 ) {
-                    Box(contentAlignment = Alignment.Center) { Text("Start", style = MaterialTheme.typography.labelLarge) }
+                    Box(contentAlignment = Alignment.Center) { Text(stringResource(R.string.start), style = MaterialTheme.typography.labelLarge) }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(shape = RoundedCornerShape(8.dp), color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer) {
-                        Text("Focus", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
+                        Text(stringResource(R.string.category_focus), style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp))
                     }
                     Spacer(modifier = Modifier.weight(1f))
                     androidx.compose.material3.Switch(checked = true, onCheckedChange = null)
@@ -501,7 +506,7 @@ private fun PillTabs(selected: AppearanceTab, ringStyle: RingStyle, onSelect: (A
                             Icon(tab.icon, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(tab.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        Text(stringResource(tab.label), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
             }
@@ -513,7 +518,7 @@ private fun PillTabs(selected: AppearanceTab, ringStyle: RingStyle, onSelect: (A
 
 @Composable
 private fun ThemeTab(settings: AppSettings, viewModel: SettingsViewModel) {
-    SectionLabel("Mode")
+    SectionLabel(stringResource(R.string.mode))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         ThemeMode.entries.forEach { mode ->
             ThemeModeTile(
@@ -525,9 +530,9 @@ private fun ThemeTab(settings: AppSettings, viewModel: SettingsViewModel) {
         }
     }
 
-    SectionLabel("Dark mode")
+    SectionLabel(stringResource(R.string.dark_mode))
     SettingsGroup {
-        SwitchRow(Icons.Filled.DarkMode, "Pure black (AMOLED)", "True black backgrounds, easier on OLED batteries", settings.pureBlack) { on ->
+        SwitchRow(Icons.Filled.DarkMode, stringResource(R.string.pure_black), stringResource(R.string.pure_black_subtitle), settings.pureBlack) { on ->
             viewModel.update { it.copy(pureBlack = on) }
         }
     }
@@ -587,13 +592,13 @@ private fun ThemeModeTile(
                         .background(accent),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.selected), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            mode.name.lowercase().replaceFirstChar { it.uppercase() },
+            stringResource(mode.labelRes()),
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) accent else MaterialTheme.colorScheme.onSurface,
         )
@@ -607,26 +612,26 @@ private fun ThemeModeTile(
 private fun ColoursTab(settings: AppSettings, viewModel: SettingsViewModel) {
     val customColorActive = !settings.useDynamicColor || !supportsDynamicColor
 
-    SectionLabel("Source")
+    SectionLabel(stringResource(R.string.source))
     SettingsGroup {
         SwitchRow(
             icon = Icons.Filled.Wallpaper,
-            title = "Material You",
-            subtitle = if (supportsDynamicColor) "Match your wallpaper colours" else "Needs Android 12 or newer",
+            title = stringResource(R.string.material_you),
+            subtitle = if (supportsDynamicColor) stringResource(R.string.material_you_subtitle) else stringResource(R.string.material_you_unsupported),
             checked = settings.useDynamicColor && supportsDynamicColor,
             enabled = supportsDynamicColor,
         ) { on -> viewModel.update { it.copy(useDynamicColor = on) } }
     }
     if (!customColorActive) {
         Text(
-            "Pick an accent below to use your own colours instead.",
+            stringResource(R.string.pick_accent_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp, top = 8.dp),
         )
     }
 
-    SectionLabel("Accent")
+    SectionLabel(stringResource(R.string.accent))
     SettingsGroup {
         Column(
             modifier = Modifier
@@ -649,7 +654,7 @@ private fun ColoursTab(settings: AppSettings, viewModel: SettingsViewModel) {
                 }
             }
             Spacer(modifier = Modifier.height(16.dp))
-            Text("Custom hue", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.custom_hue), style = MaterialTheme.typography.titleSmall)
             HueSlider(
                 seedColor = settings.seedColor,
                 enabled = true,
@@ -658,7 +663,7 @@ private fun ColoursTab(settings: AppSettings, viewModel: SettingsViewModel) {
         }
     }
 
-    SectionLabel("Palette style")
+    SectionLabel(stringResource(R.string.palette_style))
     PaletteStyleGrid(settings, customColorActive) { style ->
         viewModel.update { it.copy(paletteStyle = style, useDynamicColor = false) }
     }
@@ -712,7 +717,7 @@ private fun PaletteStyleGrid(
                         }
                     }
                     Spacer(modifier = Modifier.height(6.dp))
-                    Text(style.label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    Text(stringResource(style.labelRes()), style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
         }
@@ -731,7 +736,7 @@ private fun RingTab(
     onDraft: ((RingSettings) -> RingSettings) -> Unit,
 ) {
 
-    SectionLabel("Style")
+    SectionLabel(stringResource(R.string.style))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         RingStyle.entries.forEach { style ->
             val selected = ring.style == style
@@ -750,32 +755,32 @@ private fun RingTab(
                         modifier = Modifier.size(64.dp),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(style.name.lowercase().replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.labelLarge)
+                    Text(stringResource(style.labelRes()), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
     }
 
-    SectionLabel("Shape")
+    SectionLabel(stringResource(R.string.shape))
     SettingsGroup {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             LabeledSlider(
-                label = "Thickness",
+                label = stringResource(R.string.thickness),
                 value = ring.thickness,
                 range = 3f..20f,
-                valueLabel = { "${it.roundToInt()} dp" },
+                valueLabel = { stringResource(R.string.value_dp, it.roundToInt()) },
                 onLiveChange = { v -> onDraft { it.copy(thickness = v) } },
             ) { v -> viewModel.updateRing { it.copy(thickness = v) } }
             if (ring.style == RingStyle.WAVY) {
                 LabeledSlider(
-                    label = "Wave height",
+                    label = stringResource(R.string.wave_height),
                     value = ring.waveAmplitude,
                     range = 1f..8f,
-                    valueLabel = { "${it.roundToInt()} dp" },
+                    valueLabel = { stringResource(R.string.value_dp, it.roundToInt()) },
                     onLiveChange = { v -> onDraft { it.copy(waveAmplitude = v) } },
                 ) { v -> viewModel.updateRing { it.copy(waveAmplitude = v) } }
                 LabeledSlider(
-                    label = "Waves",
+                    label = stringResource(R.string.waves),
                     value = ring.waveCount.toFloat(),
                     range = 6f..30f,
                     valueLabel = { "${it.roundToInt()}" },
@@ -786,18 +791,18 @@ private fun RingTab(
         }
     }
 
-    SectionLabel("Details")
+    SectionLabel(stringResource(R.string.details))
     SettingsGroup {
-        SwitchRow(Icons.Filled.AllInclusive, "Show track", "Faint ring behind the progress", ring.showTrack) { on ->
+        SwitchRow(Icons.Filled.AllInclusive, stringResource(R.string.show_track), stringResource(R.string.show_track_subtitle), ring.showTrack) { on ->
             viewModel.updateRing { it.copy(showTrack = on) }
         }
         // Wavy rings can drift; solid and dashed rings can fade instead.
         if (ring.style == RingStyle.WAVY) {
-            SwitchRow(Icons.Filled.AutoAwesome, "Animate wave", "Let the wave drift while a session runs", ring.animate) { on ->
+            SwitchRow(Icons.Filled.AutoAwesome, stringResource(R.string.animate_wave), stringResource(R.string.animate_wave_subtitle), ring.animate) { on ->
                 viewModel.updateRing { it.copy(animate = on) }
             }
         } else {
-            SwitchRow(Icons.Filled.Gradient, "Fade", "Colour fades from the start towards the current time", ring.fade) { on ->
+            SwitchRow(Icons.Filled.Gradient, stringResource(R.string.fade), stringResource(R.string.fade_subtitle), ring.fade) { on ->
                 onDraft { it.copy(fade = on) }
                 viewModel.updateRing { it.copy(fade = on) }
             }
@@ -820,7 +825,7 @@ private fun ColorSwatch(color: Color, selected: Boolean, enabled: Boolean, onCli
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Icon(Icons.Filled.Check, contentDescription = "Selected", tint = Color.Black.copy(alpha = 0.7f))
+        if (selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.selected), tint = Color.Black.copy(alpha = 0.7f))
     }
 }
 
@@ -858,7 +863,7 @@ private fun LabeledSlider(
     label: String,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
-    valueLabel: (Float) -> String,
+    valueLabel: @Composable (Float) -> String,
     steps: Int = 0,
     onLiveChange: (Float) -> Unit = {},
     onChange: (Float) -> Unit,
@@ -905,67 +910,67 @@ private fun DataPage(settings: AppSettings, viewModel: SettingsViewModel, onBack
         uri?.let(viewModel::setAutoBackupFolder)
     }
     val folderName = remember(settings.autoBackupFolderUri) {
-        settings.autoBackupFolderUri?.let { DocumentFile.fromTreeUri(context, Uri.parse(it))?.name ?: "Selected folder" }
+        settings.autoBackupFolderUri?.let { DocumentFile.fromTreeUri(context, Uri.parse(it))?.name ?: context.getString(R.string.selected_folder) }
     }
 
     Column {
-        SubPageHeader("Data management", "Settings", onBack)
+        SubPageHeader(stringResource(R.string.data_management), stringResource(R.string.tab_settings), onBack)
 
-        SectionLabel("Export data")
+        SectionLabel(stringResource(R.string.export_data))
         SettingsGroup {
-            SettingsRow(Icons.Filled.TableChart, "Export to CSV", "Best for spreadsheets and manual analysis", onClick = {
+            SettingsRow(Icons.Filled.TableChart, stringResource(R.string.export_csv), stringResource(R.string.export_csv_subtitle), onClick = {
                 csvLauncher.launch("facedown-oss-sessions-$today.csv")
             })
-            SettingsRow(Icons.Filled.Save, "Create backup (JSON)", "Best for moving to a new phone", onClick = {
+            SettingsRow(Icons.Filled.Save, stringResource(R.string.create_backup), stringResource(R.string.create_backup_subtitle), onClick = {
                 jsonLauncher.launch("facedown-oss-backup-$today.json")
             })
         }
 
-        SectionLabel("Restore data")
+        SectionLabel(stringResource(R.string.restore_data))
         SettingsGroup {
-            SettingsRow(Icons.Filled.Download, "Import from backup", "Merge sessions from a JSON backup", onClick = {
+            SettingsRow(Icons.Filled.Download, stringResource(R.string.import_backup), stringResource(R.string.import_backup_subtitle), onClick = {
                 importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain"))
             })
         }
 
-        SectionLabel("Online backup")
+        SectionLabel(stringResource(R.string.online_backup))
         SettingsGroup {
             SettingsRow(
                 icon = Icons.Outlined.FolderOpen,
-                title = "Auto-backup folder",
-                subtitle = folderName?.let { "Backing up to “$it” after every session" }
-                    ?: "Off — pick a folder (e.g. Google Drive or Nextcloud) to sync your history",
+                title = stringResource(R.string.auto_backup_folder),
+                subtitle = folderName?.let { stringResource(R.string.auto_backup_on, it) }
+                    ?: stringResource(R.string.auto_backup_off),
                 onClick = { folderLauncher.launch(null) },
             )
             if (settings.autoBackupFolderUri != null) {
-                SettingsRow(Icons.Filled.CloudUpload, "Back up now", null, onClick = viewModel::backupNow)
-                SettingsRow(Icons.Filled.Person, "Turn off auto-backup", null, onClick = { viewModel.setAutoBackupFolder(null) })
+                SettingsRow(Icons.Filled.CloudUpload, stringResource(R.string.back_up_now), null, onClick = viewModel::backupNow)
+                SettingsRow(Icons.Filled.Person, stringResource(R.string.turn_off_auto_backup), null, onClick = { viewModel.setAutoBackupFolder(null) })
             }
             SettingsRow(
                 icon = Icons.Filled.Cloud,
-                title = "Google account backup",
-                subtitle = "If device backup is on, Android also saves your history and settings to your Google account and restores them on a new phone.",
+                title = stringResource(R.string.google_backup),
+                subtitle = stringResource(R.string.google_backup_subtitle),
             )
         }
 
-        SectionLabel("Delete data")
+        SectionLabel(stringResource(R.string.delete_data))
         SettingsGroup {
-            SettingsRow(Icons.Filled.DeleteForever, "Clear history", "Delete all sessions permanently", onClick = { confirmClear = true })
+            SettingsRow(Icons.Filled.DeleteForever, stringResource(R.string.clear_history), stringResource(R.string.clear_history_subtitle), onClick = { confirmClear = true })
         }
     }
 
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear all history?") },
-            text = { Text("Every session will be deleted permanently. Your categories, presets and settings are kept. Consider creating a backup first.") },
+            title = { Text(stringResource(R.string.clear_history_title)) },
+            text = { Text(stringResource(R.string.clear_history_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
                     viewModel.clearHistory()
-                }) { Text("Delete everything", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.delete_everything), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -987,33 +992,33 @@ private val libraries = listOf(
 private fun CreditsPage(onBack: () -> Unit) {
     val context = LocalContext.current
     Column {
-        SubPageHeader("Credits", "Settings", onBack)
+        SubPageHeader(stringResource(R.string.credits), stringResource(R.string.tab_settings), onBack)
 
-        SectionLabel("Maintainer")
+        SectionLabel(stringResource(R.string.maintainer))
         SettingsGroup {
-            SettingsRow(Icons.Filled.Person, "Mujtaba Ali", "@Mujtaba0150 on GitHub", onClick = {
+            SettingsRow(Icons.Filled.Person, "Mujtaba Ali", stringResource(R.string.maintainer_handle), onClick = {
                 context.openUrl("https://github.com/Mujtaba0150")
             })
         }
 
-        SectionLabel("Contributors")
+        SectionLabel(stringResource(R.string.contributors))
         SettingsGroup {
-            SettingsRow(Icons.Filled.Groups, "Everyone who contributed", "See the full list on GitHub", onClick = {
+            SettingsRow(Icons.Filled.Groups, stringResource(R.string.everyone_contributed), stringResource(R.string.see_full_list), onClick = {
                 context.openUrl("$REPO_URL/graphs/contributors")
             })
-            SettingsRow(Icons.Filled.Code, "Want to help?", "Issues and pull requests are welcome", onClick = { context.openUrl(REPO_URL) })
+            SettingsRow(Icons.Filled.Code, stringResource(R.string.want_to_help), stringResource(R.string.want_to_help_subtitle), onClick = { context.openUrl(REPO_URL) })
         }
 
-        SectionLabel("Inspiration")
+        SectionLabel(stringResource(R.string.inspiration))
         SettingsGroup {
             SettingsRow(
                 Icons.Filled.Timer,
-                "FaceDown",
-                "The flip-to-focus idea comes from FaceDown. FaceDown OSS is an independent, open-source take on it.",
+                stringResource(R.string.facedown),
+                stringResource(R.string.inspiration_body),
             )
         }
 
-        SectionLabel("Open-source libraries")
+        SectionLabel(stringResource(R.string.open_source_libraries))
         SettingsGroup {
             libraries.forEach { lib ->
                 SettingsRow(Icons.Filled.Code, lib.name, lib.license, onClick = { context.openUrl(lib.url) })
@@ -1024,4 +1029,32 @@ private fun CreditsPage(onBack: () -> Unit) {
 
 private fun Context.openUrl(url: String) {
     runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+
+@StringRes
+private fun ThemeMode.labelRes(): Int = when (this) {
+    ThemeMode.SYSTEM -> R.string.theme_mode_system
+    ThemeMode.LIGHT -> R.string.theme_mode_light
+    ThemeMode.DARK -> R.string.theme_mode_dark
+}
+
+@StringRes
+private fun RingStyle.labelRes(): Int = when (this) {
+    RingStyle.WAVY -> R.string.ring_style_wavy
+    RingStyle.SOLID -> R.string.ring_style_solid
+    RingStyle.DASHED -> R.string.ring_style_dashed
+}
+
+@StringRes
+private fun PaletteStyleOption.labelRes(): Int = when (this) {
+    PaletteStyleOption.TonalSpot -> R.string.palette_tonal
+    PaletteStyleOption.Vibrant -> R.string.palette_vibrant
+    PaletteStyleOption.Expressive -> R.string.palette_expressive
+    PaletteStyleOption.Rainbow -> R.string.palette_rainbow
+    PaletteStyleOption.FruitSalad -> R.string.palette_fruit_salad
+    PaletteStyleOption.Fidelity -> R.string.palette_fidelity
+    PaletteStyleOption.Content -> R.string.palette_content
+    PaletteStyleOption.Neutral -> R.string.palette_neutral
+    PaletteStyleOption.Monochrome -> R.string.palette_monochrome
 }

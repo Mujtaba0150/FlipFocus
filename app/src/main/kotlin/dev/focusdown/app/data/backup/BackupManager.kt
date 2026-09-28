@@ -15,6 +15,7 @@ import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import dev.focusdown.app.R
 
 /**
  * Export / import / auto-backup. Files are read and written through the Storage Access
@@ -53,7 +54,7 @@ class BackupManager(private val context: Context) {
     /** @return number of sessions added. Throws on unreadable or invalid files. */
     suspend fun importJson(source: Uri): Int = withContext(Dispatchers.IO) {
         val text = context.contentResolver.openInputStream(source)?.use { it.bufferedReader().readText() }
-            ?: error("Couldn't open the selected file")
+            ?: error(context.getString(R.string.error_open_file))
         repository.mergeBackup(decode(text))
     }
 
@@ -62,17 +63,17 @@ class BackupManager(private val context: Context) {
      * previous one. Called after every recorded session when auto-backup is on.
      */
     suspend fun backupToFolder(folderUri: Uri) = withContext(Dispatchers.IO) {
-        val folder = DocumentFile.fromTreeUri(context, folderUri) ?: error("Backup folder is unavailable")
+        val folder = DocumentFile.fromTreeUri(context, folderUri) ?: error(context.getString(R.string.error_backup_folder_unavailable))
         val file = folder.findFile(AUTO_BACKUP_FILE_NAME)
             ?: folder.createFile("application/json", AUTO_BACKUP_FILE_NAME)
-            ?: error("Couldn't create a backup file in that folder")
+            ?: error(context.getString(R.string.error_create_backup_file))
         writeText(file.uri, encode(repository.snapshot()))
     }
 
     private fun writeText(target: Uri, text: String) {
         // "wt" truncates, so overwriting a longer old backup doesn't leave trailing garbage.
         context.contentResolver.openOutputStream(target, "wt")?.use { it.write(text.toByteArray()) }
-            ?: error("Couldn't write to the selected file")
+            ?: error(context.getString(R.string.error_write_file))
     }
 
     private fun csvField(value: String): String =
@@ -110,7 +111,7 @@ class BackupManager(private val context: Context) {
 
     private fun decode(text: String): BackupSnapshot {
         val root = JSONObject(text)
-        require(root.optString("format") == FORMAT_NAME) { "This isn't a FaceDown OSS backup file" }
+        require(root.optString("format") == FORMAT_NAME) { context.getString(R.string.error_not_a_backup) }
 
         val categories = root.optJSONArray("categories").objects().map {
             SessionCategory(id = it.getString("id"), label = it.getString("label"))

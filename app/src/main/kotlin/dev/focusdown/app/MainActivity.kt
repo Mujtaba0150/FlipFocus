@@ -50,6 +50,8 @@ import dev.focusdown.app.ui.home.HomeViewModel
 import dev.focusdown.app.ui.settings.SettingsRoute
 import dev.focusdown.app.ui.stats.StatsRoute
 import dev.focusdown.app.ui.theme.FaceDownOssTheme
+import androidx.annotation.StringRes
+import androidx.compose.ui.res.stringResource
 
 // AppCompatActivity (not plain ComponentActivity) so per-app language changes made through
 // AppCompatDelegate are applied by recreating the activity on Android 12 and below.
@@ -87,10 +89,10 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
-private enum class AppTab(val label: String, val selectedIcon: ImageVector, val icon: ImageVector) {
-    TIMER("Timer", Icons.Filled.Timer, Icons.Outlined.Timer),
-    STATS("Stats", Icons.Filled.BarChart, Icons.Outlined.BarChart),
-    SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings),
+private enum class AppTab(@StringRes val label: Int, val selectedIcon: ImageVector, val icon: ImageVector) {
+    TIMER(R.string.tab_timer, Icons.Filled.Timer, Icons.Outlined.Timer),
+    STATS(R.string.tab_stats, Icons.Filled.BarChart, Icons.Outlined.BarChart),
+    SETTINGS(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
 }
 
 @Composable
@@ -125,7 +127,7 @@ private fun AppScaffold() {
                             icon = {
                                 Icon(if (selectedTab == tab) tab.selectedIcon else tab.icon, contentDescription = null)
                             },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.label)) },
                         )
                     }
                 }
@@ -147,7 +149,7 @@ private fun AppScaffold() {
                             icon = {
                                 Icon(if (selectedTab == tab) tab.selectedIcon else tab.icon, contentDescription = null)
                             },
-                            label = { Text(tab.label) },
+                            label = { Text(stringResource(tab.label)) },
                         )
                     }
                     Spacer(modifier = Modifier.weight(1f))

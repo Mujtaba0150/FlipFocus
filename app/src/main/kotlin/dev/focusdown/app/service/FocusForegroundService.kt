@@ -34,6 +34,7 @@ import dev.focusdown.app.domain.model.TimerPhase
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import dev.focusdown.app.R
 
 /**
  * Owns the [FocusTimerEngine] for the lifetime of an actual focus session — not the
@@ -216,24 +217,25 @@ class FocusForegroundService : LifecycleService() {
 
     private fun notificationContent(phase: TimerPhase): Pair<String, String> = when (phase) {
         is TimerPhase.WaitingToStart ->
-            (if (phase.isResuming) "Resuming" else "Get ready") to "Flip your phone face down within ${phase.secondsLeft}s"
+            getString(if (phase.isResuming) R.string.notification_resuming else R.string.notification_get_ready) to
+                getString(R.string.notification_flip_within, phase.secondsLeft)
         is TimerPhase.Running -> when {
-            !phase.isFaceDown -> "Focusing (phone lifted)" to formatStopwatch(phase.elapsedSeconds)
+            !phase.isFaceDown -> getString(R.string.notification_focusing_lifted) to formatStopwatch(phase.elapsedSeconds)
             phase.targetSeconds != null && phase.elapsedSeconds >= phase.targetSeconds ->
-                "Overtime" to formatStopwatch(phase.elapsedSeconds)
-            else -> "Focusing…" to formatStopwatch(phase.elapsedSeconds)
+                getString(R.string.notification_overtime) to formatStopwatch(phase.elapsedSeconds)
+            else -> getString(R.string.notification_focusing) to formatStopwatch(phase.elapsedSeconds)
         }
-        is TimerPhase.GracePeriod -> "Put the phone down!" to "Session fails in ${phase.graceSecondsLeft}s"
-        is TimerPhase.Paused -> "Paused" to formatStopwatch(phase.elapsedSeconds)
-        else -> "Focus session" to "" // Idle/Failed/Completed never reach here; see onPhaseChanged.
+        is TimerPhase.GracePeriod -> getString(R.string.notification_put_down) to getString(R.string.notification_fails_in, phase.graceSecondsLeft)
+        is TimerPhase.Paused -> getString(R.string.notification_paused) to formatStopwatch(phase.elapsedSeconds)
+        else -> getString(R.string.notification_focus_session) to "" // Idle/Failed/Completed never reach here; see onPhaseChanged.
     }
 
     private fun formatStopwatch(totalSeconds: Long): String {
         val hours = totalSeconds / 3600
         val minutes = (totalSeconds % 3600) / 60
         val seconds = totalSeconds % 60
-        return if (hours > 0) "%d:%02d:%02d elapsed".format(hours, minutes, seconds)
-        else "%02d:%02d elapsed".format(minutes, seconds)
+        val clock = if (hours > 0) "%d:%02d:%02d".format(hours, minutes, seconds) else "%02d:%02d".format(minutes, seconds)
+        return getString(R.string.notification_elapsed, clock)
     }
 
     private fun createNotificationChannel() {
@@ -241,10 +243,10 @@ class FocusForegroundService : LifecycleService() {
         val manager = getSystemService(NotificationManager::class.java)
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "Focus sessions",
+            getString(R.string.notification_channel_name),
             NotificationManager.IMPORTANCE_LOW,
         ).apply {
-            description = "Shows the countdown while a focus session is active"
+            description = getString(R.string.notification_channel_description)
         }
         manager.createNotificationChannel(channel)
     }

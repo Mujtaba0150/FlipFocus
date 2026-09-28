@@ -30,7 +30,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import dev.focusdown.app.R
 
 /** Big, heavy italic screen heading used at the top of every tab. */
 @Composable
@@ -49,7 +52,7 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
 fun SubPageHeader(title: String, subtitle: String?, onBack: () -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         FilledTonalIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
         }
         Spacer(modifier = Modifier.size(12.dp))
         Text(
@@ -169,13 +172,18 @@ fun Modifier.autoFocus(): Modifier {
 /** A text field value with everything selected, so typing replaces the existing text. */
 fun selectedAll(text: String) = TextFieldValue(text, selection = TextRange(0, text.length))
 
-/** "1h 25m" / "25m" / "0m" — compact durations for stats. */
+/** The app's current language/region (follows the per-app language setting). */
+@Composable
+fun currentLocale(): java.util.Locale = LocalConfiguration.current.locales[0]
+
+/** "1h 25m" / "25m" / "0m" — compact durations for stats, in the app's language. */
+@Composable
 fun formatDurationShort(totalSeconds: Long): String {
-    val hours = totalSeconds / 3600
-    val minutes = (totalSeconds % 3600) / 60
+    val hours = (totalSeconds / 3600).toInt()
+    val minutes = ((totalSeconds % 3600) / 60).toInt()
     return when {
-        hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
-        hours > 0 -> "${hours}h"
-        else -> "${minutes}m"
+        hours > 0 && minutes > 0 -> stringResource(R.string.duration_h_m, hours, minutes)
+        hours > 0 -> stringResource(R.string.duration_h, hours)
+        else -> stringResource(R.string.duration_m, minutes)
     }
 }

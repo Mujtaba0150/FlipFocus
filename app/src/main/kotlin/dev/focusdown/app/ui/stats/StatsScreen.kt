@@ -90,9 +90,15 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import dev.focusdown.app.R
+import dev.focusdown.app.ui.components.currentLocale
+import dev.focusdown.app.ui.components.displayLabel
+import dev.focusdown.app.ui.components.displayLabelOrUncategorized
 
 @Composable
 fun StatsRoute(
@@ -165,7 +171,7 @@ private fun StatsOverview(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ScreenTitle("Stats") }
+            Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ScreenTitle(stringResource(R.string.tab_stats)) }
         }
 
         item {
@@ -177,8 +183,8 @@ private fun StatsOverview(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Filled.LocalFireDepartment,
                     value = "${summary.currentStreakDays}",
-                    label = "Day streak",
-                    footnote = "Best: ${summary.bestStreakDays}",
+                    label = stringResource(R.string.day_streak),
+                    footnote = stringResource(R.string.best_streak, summary.bestStreakDays),
                     container = MaterialTheme.colorScheme.primaryContainer,
                     content = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -186,8 +192,8 @@ private fun StatsOverview(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Filled.Today,
                     value = formatDurationShort(summary.todaySeconds),
-                    label = "Today",
-                    footnote = "This week: ${formatDurationShort(summary.thisWeekSeconds)}",
+                    label = stringResource(R.string.today),
+                    footnote = stringResource(R.string.this_week_footnote, formatDurationShort(summary.thisWeekSeconds)),
                     container = MaterialTheme.colorScheme.secondaryContainer,
                     content = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
@@ -203,8 +209,8 @@ private fun StatsOverview(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Filled.CalendarMonth,
                     value = formatDurationShort(summary.thisMonthSeconds),
-                    label = "This month",
-                    footnote = "Daily avg: ${formatDurationShort(summary.thisMonthSeconds / LocalDate.now().dayOfMonth)}",
+                    label = stringResource(R.string.this_month),
+                    footnote = stringResource(R.string.daily_average, formatDurationShort(summary.thisMonthSeconds / LocalDate.now().dayOfMonth)),
                     container = MaterialTheme.colorScheme.tertiaryContainer,
                     content = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -212,19 +218,19 @@ private fun StatsOverview(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Filled.HourglassBottom,
                     value = formatDurationShort(summary.totalSeconds),
-                    label = "Total focus",
-                    footnote = "${summary.sessionCount} sessions",
+                    label = stringResource(R.string.total_focus),
+                    footnote = pluralStringResource(R.plurals.session_count, summary.sessionCount, summary.sessionCount),
                     container = MaterialTheme.colorScheme.surfaceContainerHighest,
                     content = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }
 
-        item { StatsCard(title = "Consistency grid") { ConsistencyGrid(summary.heatmapWeeks) } }
+        item { StatsCard(title = stringResource(R.string.consistency_grid)) { ConsistencyGrid(summary.heatmapWeeks) } }
 
-        item { StatsCard(title = "Weekly snapshot") { WeeklySnapshot(dailyTotals) } }
+        item { StatsCard(title = stringResource(R.string.weekly_snapshot)) { WeeklySnapshot(dailyTotals) } }
 
-        item { StatsCard(title = "Insights") { Insights(summary) } }
+        item { StatsCard(title = stringResource(R.string.insights)) { Insights(summary) } }
 
         item {
             Row(
@@ -234,19 +240,19 @@ private fun StatsOverview(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Recent sessions",
+                    stringResource(R.string.recent_sessions),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f),
                 )
-                if (hasMore) TextButton(onClick = onSeeAll) { Text("See all") }
+                if (hasMore) TextButton(onClick = onSeeAll) { Text(stringResource(R.string.see_all)) }
             }
         }
 
         if (recent.isEmpty()) {
             item {
                 Text(
-                    "No sessions yet. Finish a focus session and it'll show up here.",
+                    stringResource(R.string.no_sessions_yet),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -257,7 +263,7 @@ private fun StatsOverview(
             }
             item {
                 Text(
-                    "Tap a session to change its category, length or notes.",
+                    stringResource(R.string.tap_session_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -365,7 +371,7 @@ private fun ConsistencyGrid(weeks: List<List<HeatmapDay>>) {
                     Box(modifier = Modifier.width(cell)) {
                         if (showLabel && index < weeks.size - 1) {
                             Text(
-                                month.getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                                month.getDisplayName(TextStyle.SHORT, currentLocale()),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 softWrap = false,
@@ -381,13 +387,13 @@ private fun ConsistencyGrid(weeks: List<List<HeatmapDay>>) {
     Spacer(modifier = Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = selected?.let { "${it.date.format(DateTimeFormatter.ofPattern("EEE d MMM"))}: ${formatDurationShort(it.seconds)}" }
-                ?: "Tap a day for details",
+            text = selected?.let { stringResource(R.string.day_detail, it.date.format(DateTimeFormatter.ofPattern("EEE d MMM", currentLocale())), formatDurationShort(it.seconds)) }
+                ?: stringResource(R.string.tap_day_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
-        Text("Less", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.less), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.width(4.dp))
         levels.forEach { color ->
             Box(
@@ -399,7 +405,7 @@ private fun ConsistencyGrid(weeks: List<List<HeatmapDay>>) {
             )
         }
         Spacer(modifier = Modifier.width(4.dp))
-        Text("More", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.more), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -430,7 +436,7 @@ private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>) {
             IconButton(
                 onClick = { scope.launch { pagerState.animateScrollToPage(page - 1) } },
                 enabled = page > 0,
-            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Previous week") }
+            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous_week)) }
             Text(
                 weekLabel(weekAt(page), currentWeek, today),
                 style = MaterialTheme.typography.titleSmall,
@@ -441,7 +447,7 @@ private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>) {
             IconButton(
                 onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
                 enabled = page < weekCount - 1,
-            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next week") }
+            ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.next_week)) }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -458,14 +464,19 @@ private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>) {
 
 private const val MAX_WEEKS = 520
 
+@Composable
 private fun weekLabel(weekStart: LocalDate, currentWeek: LocalDate, today: LocalDate): String {
-    if (weekStart == currentWeek) return "This week"
-    if (weekStart == currentWeek.minusWeeks(1)) return "Last week"
+    if (weekStart == currentWeek) return stringResource(R.string.this_week)
+    if (weekStart == currentWeek.minusWeeks(1)) return stringResource(R.string.last_week)
     val end = weekStart.plusDays(6)
     val startPattern = if (weekStart.month == end.month) "d" else "d MMM"
     val endPattern = if (end.year == today.year) "d MMM" else "d MMM yyyy"
-    return weekStart.format(DateTimeFormatter.ofPattern(startPattern)) + " \u2013 " +
-        end.format(DateTimeFormatter.ofPattern(endPattern))
+    val locale = currentLocale()
+    return stringResource(
+        R.string.week_range,
+        weekStart.format(DateTimeFormatter.ofPattern(startPattern, locale)),
+        end.format(DateTimeFormatter.ofPattern(endPattern, locale)),
+    )
 }
 
 @Composable
@@ -484,12 +495,12 @@ private fun WeekPage(weekStart: LocalDate, dailyTotals: Map<LocalDate, Long>, to
                 fontStyle = FontStyle.Italic,
             )
             Spacer(modifier = Modifier.width(8.dp))
-            Text("focused", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.focused_lower), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.weight(1f))
             if (previousTotal > 0) {
                 val change = ((total - previousTotal) * 100.0 / previousTotal).roundToInt()
                 Text(
-                    text = (if (change >= 0) "+" else "") + "$change% vs week before",
+                    text = stringResource(R.string.change_vs_week_before, change),
                     style = MaterialTheme.typography.labelLarge,
                     color = if (change >= 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                 )
@@ -537,7 +548,7 @@ private fun WeekPage(weekStart: LocalDate, dailyTotals: Map<LocalDate, Long>, to
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        DayOfWeek.of(index + 1).getDisplayName(TextStyle.SHORT, Locale.getDefault()),
+                        DayOfWeek.of(index + 1).getDisplayName(TextStyle.SHORT, currentLocale()),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (index == todayIndex) FontWeight.Bold else FontWeight.Normal,
                     )
@@ -554,7 +565,7 @@ private fun WeekPage(weekStart: LocalDate, dailyTotals: Map<LocalDate, Long>, to
 private fun Insights(summary: StatsSummary) {
     if (summary.sessionCount == 0) {
         Text(
-            "Insights appear after your first session.",
+            stringResource(R.string.insights_empty),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -562,12 +573,12 @@ private fun Insights(summary: StatsSummary) {
     }
 
     val tiles = listOf(
-        "Avg session" to formatDurationShort(summary.averageSessionSeconds),
-        "Longest" to formatDurationShort(summary.longestSessionSeconds),
-        "Avg pickups" to "%.1f".format(summary.averagePickups),
-        "Sessions" to "${summary.sessionCount}",
-        "Best day" to (summary.bestWeekday?.getDisplayName(TextStyle.FULL, Locale.getDefault()) ?: "—"),
-        "Peak hour" to (summary.peakHour?.let(::formatHourRange) ?: "—"),
+        stringResource(R.string.avg_session) to formatDurationShort(summary.averageSessionSeconds),
+        stringResource(R.string.longest) to formatDurationShort(summary.longestSessionSeconds),
+        stringResource(R.string.avg_pickups) to "%.1f".format(summary.averagePickups),
+        stringResource(R.string.sessions) to "${summary.sessionCount}",
+        stringResource(R.string.best_day) to (summary.bestWeekday?.getDisplayName(TextStyle.FULL, currentLocale()) ?: "—"),
+        stringResource(R.string.peak_hour) to (summary.peakHour?.let { formatHourRange(it) } ?: "—"),
     )
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tiles.chunked(2).forEach { row ->
@@ -605,7 +616,7 @@ private fun Insights(summary: StatsSummary) {
     }
 
     Spacer(modifier = Modifier.height(20.dp))
-    Text("Time by category", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text(stringResource(R.string.time_by_category), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
     Spacer(modifier = Modifier.height(12.dp))
 
     val maxCategory = summary.categoryTotals.maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: 1
@@ -616,12 +627,12 @@ private fun Insights(summary: StatsSummary) {
             Column {
                 Row {
                     Text(
-                        total.category?.label ?: "Uncategorized",
+                        total.category.displayLabelOrUncategorized(),
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        "${formatDurationShort(total.seconds)} · ${total.sessions}",
+                        stringResource(R.string.category_total, formatDurationShort(total.seconds), total.sessions),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -648,21 +659,26 @@ private fun Insights(summary: StatsSummary) {
 }
 
 /** Narrow enough to sit above a bar: "45m", "1.5h", "12h". */
+@Composable
 private fun formatBarLabel(seconds: Long): String {
-    val minutes = seconds / 60
+    val minutes = (seconds / 60).toInt()
     return when {
-        minutes < 60 -> "${minutes}m"
-        minutes < 600 -> "%.1fh".format(minutes / 60.0).replace(".0h", "h")
-        else -> "${minutes / 60}h"
+        minutes < 60 -> stringResource(R.string.duration_m, minutes)
+        minutes < 600 && minutes % 60 != 0 -> stringResource(R.string.duration_h_decimal, minutes / 60.0)
+        else -> stringResource(R.string.duration_h, minutes / 60)
     }
 }
 
+/** "8 AM–9 AM", or "08:00–09:00" when the phone uses 24-hour time. */
+@Composable
 private fun formatHourRange(hour: Int): String {
-    fun label(h: Int): String {
-        val h12 = if (h % 12 == 0) 12 else h % 12
-        return "$h12${if (h < 12) "am" else "pm"}"
-    }
-    return "${label(hour)}–${label((hour + 1) % 24)}"
+    val pattern = if (android.text.format.DateFormat.is24HourFormat(LocalContext.current)) "HH:mm" else "h a"
+    val formatter = DateTimeFormatter.ofPattern(pattern, currentLocale())
+    return stringResource(
+        R.string.hour_range,
+        java.time.LocalTime.of(hour, 0).format(formatter),
+        java.time.LocalTime.of((hour + 1) % 24, 0).format(formatter),
+    )
 }
 
 // ---- Sessions ---------------------------------------------------------------------------
@@ -678,12 +694,10 @@ fun categoryColor(category: SessionCategory?, scheme: ColorScheme): Color {
     return Color.hsl(hues[index % hues.size], saturation = 0.55f, lightness = if (dark) 0.68f else 0.42f)
 }
 
-private val sessionDateFormat = DateTimeFormatter.ofPattern("d MMM, h:mm a")
-
 @Composable
 private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
     val color = categoryColor(session.category, MaterialTheme.colorScheme)
-    val label = session.category?.label ?: "Uncategorized"
+    val label = session.category.displayLabelOrUncategorized()
     val started = Instant.ofEpochMilli(session.startedAtEpochMillis).atZone(ZoneId.systemDefault())
 
     Surface(
@@ -714,7 +728,7 @@ private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    session.notes?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: "$label session",
+                    session.notes?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: stringResource(R.string.session_title, label),
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -722,7 +736,12 @@ private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The date gives way (ellipsis) so the pickup count is never pushed off-screen.
                     Text(
-                        started.format(sessionDateFormat),
+                        stringResource(
+                            R.string.date_time,
+                            started.format(DateTimeFormatter.ofPattern("d MMM", currentLocale())),
+                            android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+                                .format(java.util.Date(session.startedAtEpochMillis)),
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -732,7 +751,7 @@ private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Icon(
                         Icons.Filled.ArrowUpward,
-                        contentDescription = "Pickups",
+                        contentDescription = stringResource(R.string.pickups),
                         modifier = Modifier.size(14.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -775,14 +794,20 @@ private fun HistoryScreen(
     val grouped = remember(sessions) {
         sessions.groupBy { YearMonth.from(Instant.ofEpochMilli(it.startedAtEpochMillis).atZone(zone)) }
     }
-    val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy")
+    val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", currentLocale())
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SubPageHeader(title = "Session history", subtitle = "${sessions.size} sessions", onBack = onBack) }
+        item {
+            SubPageHeader(
+                title = stringResource(R.string.session_history),
+                subtitle = pluralStringResource(R.plurals.session_count, sessions.size, sessions.size),
+                onBack = onBack,
+            )
+        }
         grouped.forEach { (month, monthSessions) ->
             item(key = month.toString()) {
                 Row(modifier = Modifier.padding(top = 12.dp)) {
@@ -836,22 +861,27 @@ private fun EditSessionSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp),
         ) {
-            Text("Edit session", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.edit_session), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             Text(
-                started.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy · h:mm a")),
+                stringResource(
+                    R.string.date_time,
+                    started.format(DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", currentLocale())),
+                    android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+                        .format(java.util.Date(session.startedAtEpochMillis)),
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             Spacer(modifier = Modifier.height(20.dp))
-            Text("Category", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.category), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 categories.forEach { option ->
                     FilterChip(
                         selected = option == category,
                         onClick = { category = option },
-                        label = { Text(option.label) },
+                        label = { Text(option.displayLabel()) },
                     )
                 }
             }
@@ -861,7 +891,7 @@ private fun EditSessionSheet(
                 OutlinedTextField(
                     value = minutesText,
                     onValueChange = { minutesText = it.filter(Char::isDigit).take(4) },
-                    label = { Text("Minutes") },
+                    label = { Text(stringResource(R.string.minutes)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
@@ -869,7 +899,7 @@ private fun EditSessionSheet(
                 OutlinedTextField(
                     value = pickupsText,
                     onValueChange = { pickupsText = it.filter(Char::isDigit).take(4) },
-                    label = { Text("Pickups") },
+                    label = { Text(stringResource(R.string.pickups)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.weight(1f),
@@ -880,7 +910,7 @@ private fun EditSessionSheet(
             OutlinedTextField(
                 value = notes,
                 onValueChange = { notes = it },
-                label = { Text("Notes") },
+                label = { Text(stringResource(R.string.notes)) },
                 minLines = 2,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -894,7 +924,7 @@ private fun EditSessionSheet(
                         .height(56.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
-                    Text("Delete")
+                    Text(stringResource(R.string.delete))
                 }
                 Button(
                     onClick = {
@@ -914,7 +944,7 @@ private fun EditSessionSheet(
                         .weight(1f)
                         .height(56.dp),
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.save))
                 }
             }
         }
@@ -923,15 +953,15 @@ private fun EditSessionSheet(
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this session?") },
-            text = { Text("It will be removed from your history and stats. This can't be undone.") },
+            title = { Text(stringResource(R.string.delete_session_title)) },
+            text = { Text(stringResource(R.string.delete_session_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     onDelete()
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }

@@ -57,6 +57,7 @@ class SettingsRepository(context: Context) {
                 fade = this[Keys.RING_FADE] ?: ringDefaults.fade,
             ),
             autoBackupFolderUri = this[Keys.AUTO_BACKUP_FOLDER],
+            onboardingCompleted = this[Keys.ONBOARDING_COMPLETED] ?: defaults.onboardingCompleted,
         )
     }
 
@@ -80,6 +81,7 @@ class SettingsRepository(context: Context) {
         this[Keys.RING_ANIMATE] = s.ring.animate
         this[Keys.RING_FADE] = s.ring.fade
         setOrRemove(Keys.AUTO_BACKUP_FOLDER, s.autoBackupFolderUri)
+        this[Keys.ONBOARDING_COMPLETED] = s.onboardingCompleted
     }
 
     private fun androidx.datastore.preferences.core.MutablePreferences.setOrRemove(
@@ -112,5 +114,6 @@ class SettingsRepository(context: Context) {
         val RING_ANIMATE = booleanPreferencesKey("ring_animate")
         val RING_FADE = booleanPreferencesKey("ring_fade")
         val AUTO_BACKUP_FOLDER = stringPreferencesKey("auto_backup_folder_uri")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 }

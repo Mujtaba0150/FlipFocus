@@ -89,6 +89,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.RadioButton
 import dev.focusdown.app.data.settings.AppLanguage
 import dev.focusdown.app.data.settings.AppLanguages
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -149,7 +150,10 @@ fun SettingsRoute(
     ) {
         item {
             when (page) {
-                SettingsPage.MAIN -> MainPage(onNavigate = { page = it })
+                SettingsPage.MAIN -> MainPage(
+                    onNavigate = { page = it },
+                    onReplayIntro = { viewModel.update { it.copy(onboardingCompleted = false) } },
+                )
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
                 SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
                 SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
@@ -164,7 +168,7 @@ fun SettingsRoute(
 // ---- Main -------------------------------------------------------------------------------
 
 @Composable
-private fun MainPage(onNavigate: (SettingsPage) -> Unit) {
+private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Unit) {
     val context = LocalContext.current
     var showLanguagePicker by remember { mutableStateOf(false) }
     val version = remember {
@@ -204,6 +208,7 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit) {
         SectionLabel(stringResource(R.string.about_app))
         SettingsGroup {
             SettingsRow(Icons.Filled.Groups, stringResource(R.string.credits), stringResource(R.string.credits_subtitle), onClick = { onNavigate(SettingsPage.CREDITS) })
+            SettingsRow(Icons.Filled.Replay, stringResource(R.string.replay_intro), stringResource(R.string.replay_intro_subtitle), onClick = onReplayIntro)
             SettingsRow(Icons.Filled.Info, stringResource(R.string.about), stringResource(R.string.version, version))
         }
     }

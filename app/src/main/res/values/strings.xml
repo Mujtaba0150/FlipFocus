@@ -310,6 +310,40 @@
     <string name="inspiration_body">The flip-to-focus idea comes from FaceDown. FaceDown OSS is an independent, open-source take on it.</string>
     <string name="open_source_libraries">Open-source libraries</string>
 
+    <!-- Onboarding (first-run intro) -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_get_started">Get started</string>
+    <string name="onboarding_page_indicator">Page %1$d of %2$d</string>
+    <string name="onboarding_welcome_title">Put your phone down.\nGet more done.</string>
+    <string name="onboarding_welcome_body">Pick how long to focus, flip your phone face down, and let it count. Pick it up too early and the session fails.</string>
+    <string name="onboarding_welcome_footnote">Free and open source — no accounts, no ads.</string>
+    <string name="onboarding_how_title">How it works</string>
+    <string name="onboarding_how_flip_title">Flip to start</string>
+    <string name="onboarding_how_flip_body">Choose a time, tap Start, then put your phone face down within 5 seconds.</string>
+    <string name="onboarding_how_pickup_title">Put it back within 10 seconds</string>
+    <string name="onboarding_how_pickup_body">Picked your phone up? Put it back face down in time, or the session fails and isn\'t logged.</string>
+    <string name="onboarding_how_overtime_title">Overtime</string>
+    <string name="onboarding_how_overtime_body">Keep counting past your target until you pick your phone up.</string>
+    <string name="onboarding_how_freehand_title">Freehand</string>
+    <string name="onboarding_how_freehand_body">No target — tap ∞ and it runs until you pick your phone up.</string>
+    <string name="onboarding_how_pause_title">Pause, or No pause</string>
+    <string name="onboarding_how_pause_body">Pause whenever you need to, or switch on No pause mode so lifting your phone never stops the clock.</string>
+    <string name="onboarding_permissions_title">A couple of permissions</string>
+    <string name="onboarding_permissions_body">Both are optional, and you can change them later in your phone\'s settings.</string>
+    <string name="onboarding_notifications_title">Notifications</string>
+    <string name="onboarding_notifications_body">Lets the timer keep running with the screen off and show its progress.</string>
+    <string name="onboarding_dnd_title">Do Not Disturb</string>
+    <string name="onboarding_dnd_body">Lets FaceDown OSS silence other notifications while you focus.</string>
+    <string name="onboarding_allow">Allow</string>
+    <string name="onboarding_allowed">Allowed</string>
+    <string name="onboarding_defaults_title">Your defaults</string>
+    <string name="onboarding_defaults_body">Choose how sessions behave. You can change these anytime with the icons on the Timer screen.</string>
+    <string name="onboarding_dnd_needs_access">Allow Do Not Disturb access on the previous page first</string>
+    <string name="replay_intro">Replay intro</string>
+    <string name="replay_intro_subtitle">See the welcome screens again</string>
+
     <!-- Notification -->
     <string name="notification_channel_name">Focus sessions</string>
     <string name="notification_channel_description">Shows the countdown while a focus session is active</string>

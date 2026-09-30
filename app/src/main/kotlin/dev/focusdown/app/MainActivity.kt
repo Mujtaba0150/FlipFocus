@@ -1,14 +1,10 @@
 package dev.focusdown.app
 
-import android.Manifest
 import android.content.res.Configuration
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -41,11 +37,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.ui.home.HomeRoute
+import dev.focusdown.app.ui.onboarding.OnboardingRoute
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import dev.focusdown.app.ui.home.HomeViewModel
 import dev.focusdown.app.ui.settings.SettingsRoute
 import dev.focusdown.app.ui.stats.StatsRoute
@@ -57,34 +55,28 @@ import androidx.compose.ui.res.stringResource
 // AppCompatDelegate are applied by recreating the activity on Android 12 and below.
 class MainActivity : AppCompatActivity() {
 
-    // Best-effort ask: if denied, the session notification just isn't visible; tracking still works.
-    private val requestNotificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        requestNotificationPermissionIfNeeded()
         val settingsRepository = SettingsRepository(this)
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = null)
             // Wait for the stored settings (a few ms) rather than flashing the default theme.
             settings?.let { loaded ->
                 FaceDownOssTheme(settings = loaded) {
-                    AppScaffold()
+                    if (loaded.onboardingCompleted) {
+                        AppScaffold()
+                    } else {
+                        // The intro also asks for notification permission, with an explanation,
+                        // instead of the app prompting the moment it opens.
+                        OnboardingRoute(
+                            onFinished = {
+                                lifecycleScope.launch { settingsRepository.update { it.copy(onboardingCompleted = true) } }
+                            },
+                        )
+                    }
                 }
             }
-        }
-    }
-
-    private fun requestNotificationPermissionIfNeeded() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        val alreadyGranted = ContextCompat.checkSelfPermission(
-            this,
-            Manifest.permission.POST_NOTIFICATIONS,
-        ) == PackageManager.PERMISSION_GRANTED
-        if (!alreadyGranted) {
-            requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 }

@@ -62,6 +62,9 @@ data class AppSettings(
     // Data
     /** Storage Access Framework tree URI that every completed session is backed up into. */
     val autoBackupFolderUri: String? = null,
+
+    /** First-run intro finished (or skipped). Settings → About → Replay intro resets it. */
+    val onboardingCompleted: Boolean = false,
 ) {
     companion object {
         /** Warm amber — close to the app's original look. */

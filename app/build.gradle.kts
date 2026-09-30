@@ -77,6 +77,8 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
+    // LifecycleEventEffect: re-check permissions when returning from system settings.
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 
     // Room: room-runtime + room-ktx for the runtime/Flow support, kapt for the compiler
     // since it generates DAO implementations. Not using KSP here — KSP releases are

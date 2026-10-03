@@ -50,6 +50,19 @@ import dev.focusdown.app.ui.stats.StatsRoute
 import dev.focusdown.app.ui.theme.FaceDownOssTheme
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import dev.focusdown.app.ui.components.SpotlightController
+import dev.focusdown.app.ui.components.SpotlightHost
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalContext
+import dev.focusdown.app.domain.model.SessionRecord
+import dev.focusdown.app.ui.components.LocalSpotlight
+import dev.focusdown.app.ui.components.SpotlightStep
+import dev.focusdown.app.ui.components.SpotlightTour
+import dev.focusdown.app.ui.components.TOUR_APP
+import dev.focusdown.app.ui.stats.PRACTICE_PREVIEW_SESSION_ID
+import kotlinx.coroutines.delay
 
 // AppCompatActivity (not plain ComponentActivity) so per-app language changes made through
 // AppCompatDelegate are applied by recreating the activity on Android 12 and below.
@@ -65,7 +78,13 @@ class MainActivity : AppCompatActivity() {
             settings?.let { loaded ->
                 FaceDownOssTheme(settings = loaded) {
                     if (loaded.onboardingCompleted) {
-                        AppScaffold()
+                        val spotlight = remember {
+                            SpotlightController { id ->
+                                lifecycleScope.launch { settingsRepository.update { it.copy(toursSeen = it.toursSeen + id) } }
+                            }
+                        }
+                        LaunchedEffect(loaded.toursSeen) { spotlight.seen = loaded.toursSeen }
+                        SpotlightHost(spotlight) { AppScaffold() }
                     } else {
                         // The intro also asks for notification permission, with an explanation,
                         // instead of the app prompting the moment it opens.
@@ -99,6 +118,12 @@ private fun AppScaffold() {
         phase is TimerPhase.GracePeriod ||
         phase is TimerPhase.Paused
     if (sessionActive && selectedTab != AppTab.TIMER) selectedTab = AppTab.TIMER
+
+    GuidedTour(
+        onNavigate = { name -> AppTab.entries.firstOrNull { it.name == name }?.let { selectedTab = it } },
+        homeViewModel = homeViewModel,
+        phase = phase,
+    )
 
     // Landscape: a side rail instead of a bottom bar, so the bar doesn't eat a fifth of the height.
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -159,3 +184,111 @@ private fun AppScaffold() {
         }
     }
 }
+
+/**
+ * The one guided tour, shown right after the intro: it walks the Timer screen, offers a
+ * 5-second test drive (a real session that's never saved), then moves on to Stats — where the
+ * test drive is shown as a preview — and Settings, switching screens by itself.
+ */
+@Composable
+private fun GuidedTour(
+    onNavigate: (String) -> Unit,
+    homeViewModel: HomeViewModel,
+    phase: TimerPhase,
+) {
+    val spotlight = LocalSpotlight.current ?: return
+    val context = LocalContext.current
+    val isPractice by homeViewModel.isPractice.collectAsState()
+
+    SideEffect {
+        spotlight.navigate = onNavigate
+        spotlight.startPractice = {
+            onNavigate(AppTab.TIMER.name)
+            homeViewModel.startPractice()
+        }
+    }
+
+    LaunchedEffect(spotlight.seen) {
+        if (TOUR_APP in spotlight.seen) return@LaunchedEffect
+        delay(TOUR_START_DELAY_MILLIS) // let the first screen settle after the intro
+        spotlight.start(appTour())
+    }
+
+    // Hand control back to the tour when the test drive ends, however it ends.
+    var practiceStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(phase, isPractice) {
+        if (!isPractice) return@LaunchedEffect
+        when (phase) {
+            is TimerPhase.Idle -> if (practiceStarted) {
+                // Never flipped face down in time, or cancelled.
+                practiceStarted = false
+                homeViewModel.finishPractice()
+                spotlight.practiceEnded(null)
+            }
+            is TimerPhase.Failed -> {
+                practiceStarted = false
+                homeViewModel.finishPractice()
+                spotlight.practiceEnded(null)
+            }
+            is TimerPhase.Completed -> {
+                practiceStarted = false
+                delay(PRACTICE_RESULT_PAUSE_MILLIS) // a beat to register it finished
+                homeViewModel.finishPractice()
+                spotlight.practiceEnded(
+                    SessionRecord(
+                        id = PRACTICE_PREVIEW_SESSION_ID,
+                        startedAtEpochMillis = phase.result.startedAtEpochMillis,
+                        focusedSeconds = phase.result.focusedSeconds,
+                        pickupCount = phase.result.pickupCount,
+                        category = phase.result.category,
+                        notes = context.getString(R.string.tour_test_drive_session_name),
+                    ),
+                )
+            }
+            else -> practiceStarted = true
+        }
+    }
+}
+
+private const val TOUR_START_DELAY_MILLIS = 700L
+private const val PRACTICE_RESULT_PAUSE_MILLIS = 700L
+
+private fun appTour() = SpotlightTour(
+    id = TOUR_APP,
+    steps = listOf(
+        // Timer
+        SpotlightStep(listOf("timer.duration"), R.string.tour_timer_duration_title, R.string.tour_timer_duration_body, screen = AppTab.TIMER.name),
+        SpotlightStep(listOf("timer.modes"), R.string.tour_timer_modes_title, R.string.tour_timer_modes_body),
+        SpotlightStep(listOf("timer.presets"), R.string.tour_timer_presets_title, R.string.tour_timer_presets_body),
+        SpotlightStep(listOf("timer.categories"), R.string.tour_timer_categories_title, R.string.tour_timer_categories_body),
+        SpotlightStep(listOf("timer.start"), R.string.tour_timer_start_title, R.string.tour_timer_start_body),
+        SpotlightStep(listOf("timer.freehand"), R.string.tour_timer_freehand_title, R.string.tour_timer_freehand_body),
+        SpotlightStep(listOf("timer.start"), R.string.tour_test_drive_title, R.string.tour_test_drive_body, testDrive = true),
+        // Stats (the test drive, if taken, shows up here as a preview)
+        SpotlightStep(
+            listOf("stats.summary1", "stats.summary2"),
+            R.string.tour_stats_summary_title,
+            R.string.tour_stats_summary_body,
+            screen = AppTab.STATS.name,
+            action = "stats.top",
+        ),
+        SpotlightStep(listOf("stats.grid"), R.string.tour_stats_grid_title, R.string.tour_stats_grid_body, action = "stats.grid"),
+        SpotlightStep(listOf("stats.weekly"), R.string.tour_stats_weekly_title, R.string.tour_stats_weekly_body, action = "stats.weekly"),
+        SpotlightStep(
+            listOf("stats.recent", "stats.recentFirst"),
+            R.string.tour_stats_recent_title,
+            R.string.tour_stats_recent_body,
+            action = "stats.recent",
+        ),
+        // Settings
+        SpotlightStep(
+            listOf("settings.durations", "settings.categories"),
+            R.string.tour_settings_lists_title,
+            R.string.tour_settings_lists_body,
+            screen = AppTab.SETTINGS.name,
+        ),
+        SpotlightStep(listOf("settings.appearance"), R.string.tour_settings_appearance_title, R.string.tour_settings_appearance_body),
+        SpotlightStep(listOf("settings.data"), R.string.tour_settings_data_title, R.string.tour_settings_data_body),
+    ),
+)
+

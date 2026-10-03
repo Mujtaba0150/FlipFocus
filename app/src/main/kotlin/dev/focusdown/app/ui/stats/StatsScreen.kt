@@ -99,15 +99,29 @@ import dev.focusdown.app.R
 import dev.focusdown.app.ui.components.currentLocale
 import dev.focusdown.app.ui.components.displayLabel
 import dev.focusdown.app.ui.components.displayLabelOrUncategorized
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import dev.focusdown.app.ui.components.spotlightTarget
+import dev.focusdown.app.ui.components.LocalSpotlight
+import dev.focusdown.app.ui.components.SpotlightAction
 
 @Composable
 fun StatsRoute(
     modifier: Modifier = Modifier,
     viewModel: StatsViewModel = viewModel(),
 ) {
-    val summary by viewModel.summary.collectAsState()
-    val sessions by viewModel.sessions.collectAsState()
+    val savedSummary by viewModel.summary.collectAsState()
+    val savedSessions by viewModel.sessions.collectAsState()
     val categories by viewModel.categories.collectAsState()
+
+    // During the guided tour the test drive is shown as if it were a session — top of Recent
+    // sessions and counted in the numbers — but it's never saved and vanishes when the tour ends.
+    val preview = LocalSpotlight.current?.practicePreview
+    val sessions = remember(savedSessions, preview) { if (preview != null) listOf(preview) + savedSessions else savedSessions }
+    val previewSummary = remember(sessions, preview) {
+        preview?.let { StatsCalculator.calculate(sessions, LocalDate.now(), ZoneId.systemDefault()) }
+    }
+    val summary = previewSummary ?: savedSummary
 
     val dailyTotals = remember(sessions) { StatsCalculator.dailyTotals(sessions, ZoneId.systemDefault()) }
     var showHistory by rememberSaveable { mutableStateOf(false) }
@@ -115,6 +129,13 @@ fun StatsRoute(
     val editing = editingId?.let { id -> sessions.firstOrNull { it.id == id } }
 
     BackHandler(enabled = showHistory) { showHistory = false }
+
+    // Scroll positions the guided tour asks for, so each highlighted card is on screen.
+    val listState = rememberLazyListState()
+    SpotlightAction("stats.top") { listState.animateScrollToItem(0) }
+    SpotlightAction("stats.grid") { listState.animateScrollToItem(STATS_ITEM_GRID) }
+    SpotlightAction("stats.weekly") { listState.animateScrollToItem(STATS_ITEM_WEEKLY) }
+    SpotlightAction("stats.recent") { listState.animateScrollToItem(STATS_ITEM_RECENT) }
 
     if (showHistory) {
         HistoryScreen(
@@ -128,6 +149,7 @@ fun StatsRoute(
             modifier = modifier,
             summary = summary,
             dailyTotals = dailyTotals,
+            listState = listState,
             recent = sessions.take(RECENT_COUNT),
             hasMore = sessions.size > RECENT_COUNT,
             onSeeAll = { showHistory = true },
@@ -153,6 +175,14 @@ fun StatsRoute(
 }
 
 private const val RECENT_COUNT = 5
+
+/** Id of the test drive's preview row — never a real (database) session id. */
+const val PRACTICE_PREVIEW_SESSION_ID = -1L
+
+// LazyColumn item positions in StatsOverview, used to scroll tour steps into view.
+private const val STATS_ITEM_GRID = 3
+private const val STATS_ITEM_WEEKLY = 4
+private const val STATS_ITEM_RECENT = 6
 private val BAR_MAX_HEIGHT = 100.dp
 
 @Composable
@@ -160,6 +190,7 @@ private fun StatsOverview(
     modifier: Modifier,
     summary: StatsSummary,
     dailyTotals: Map<LocalDate, Long>,
+    listState: LazyListState,
     recent: List<SessionRecord>,
     hasMore: Boolean,
     onSeeAll: () -> Unit,
@@ -167,6 +198,7 @@ private fun StatsOverview(
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
+        state = listState,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
@@ -176,7 +208,9 @@ private fun StatsOverview(
 
         item {
             Row(
-                modifier = Modifier.height(IntrinsicSize.Min),
+                modifier = Modifier
+                    .height(IntrinsicSize.Min)
+                    .spotlightTarget("stats.summary1"),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 HeroStat(
@@ -202,7 +236,9 @@ private fun StatsOverview(
 
         item {
             Row(
-                modifier = Modifier.height(IntrinsicSize.Min),
+                modifier = Modifier
+                    .height(IntrinsicSize.Min)
+                    .spotlightTarget("stats.summary2"),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 HeroStat(
@@ -226,9 +262,17 @@ private fun StatsOverview(
             }
         }
 
-        item { StatsCard(title = stringResource(R.string.consistency_grid)) { ConsistencyGrid(summary.heatmapWeeks) } }
+        item {
+            Box(modifier = Modifier.spotlightTarget("stats.grid")) {
+                StatsCard(title = stringResource(R.string.consistency_grid)) { ConsistencyGrid(summary.heatmapWeeks) }
+            }
+        }
 
-        item { StatsCard(title = stringResource(R.string.weekly_snapshot)) { WeeklySnapshot(dailyTotals) } }
+        item {
+            Box(modifier = Modifier.spotlightTarget("stats.weekly")) {
+                StatsCard(title = stringResource(R.string.weekly_snapshot)) { WeeklySnapshot(dailyTotals) }
+            }
+        }
 
         item { StatsCard(title = stringResource(R.string.insights)) { Insights(summary) } }
 
@@ -236,7 +280,8 @@ private fun StatsOverview(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 8.dp)
+                    .spotlightTarget("stats.recent"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -259,7 +304,11 @@ private fun StatsOverview(
             }
         } else {
             items(recent, key = { it.id }) { session ->
-                SessionCard(session = session, onClick = { onSessionClick(session) })
+                // The newest session is part of the tour's "Recent sessions" highlight.
+                val target = if (session.id == recent.first().id) Modifier.spotlightTarget("stats.recentFirst") else Modifier
+                Box(modifier = target) {
+                    SessionCard(session = session, onClick = { onSessionClick(session) })
+                }
             }
             item {
                 Text(
@@ -771,7 +820,12 @@ private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    formatDurationShort(session.focusedSeconds),
+                    // The test drive is the one sub-minute "session", so it's shown in seconds.
+                    if (session.id == PRACTICE_PREVIEW_SESSION_ID) {
+                        stringResource(R.string.duration_s, session.focusedSeconds.toInt())
+                    } else {
+                        formatDurationShort(session.focusedSeconds)
+                    },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Black,
                     fontStyle = FontStyle.Italic,

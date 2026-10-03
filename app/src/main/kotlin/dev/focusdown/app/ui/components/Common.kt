@@ -101,6 +101,7 @@ fun SettingsRow(
     subtitle: String? = null,
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = if (onClick != null) {
         { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null) }
     } else {
@@ -112,7 +113,7 @@ fun SettingsRow(
         onClick = { onClick?.invoke() },
         enabled = enabled && onClick != null,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),

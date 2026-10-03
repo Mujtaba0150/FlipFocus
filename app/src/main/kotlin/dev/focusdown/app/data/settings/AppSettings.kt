@@ -65,6 +65,9 @@ data class AppSettings(
 
     /** First-run intro finished (or skipped). Settings → About → Replay intro resets it. */
     val onboardingCompleted: Boolean = false,
+
+    /** Spotlight tours already shown, by id ("timer", "stats", "settings"). */
+    val toursSeen: Set<String> = emptySet(),
 ) {
     companion object {
         /** Warm amber — close to the app's original look. */

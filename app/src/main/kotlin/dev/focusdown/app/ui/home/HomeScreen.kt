@@ -77,6 +77,7 @@ import dev.focusdown.app.ui.components.FocusRing
 import dev.focusdown.app.ui.components.ScreenTitle
 import android.text.format.DateFormat
 import java.util.Date
+import dev.focusdown.app.ui.components.spotlightTarget
 
 @Composable
 fun HomeRoute(
@@ -90,6 +91,7 @@ fun HomeRoute(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val presetMinutes by viewModel.presetMinutes.collectAsState()
+    val isPractice by viewModel.isPractice.collectAsState()
 
     HomeScreen(
         modifier = modifier,
@@ -113,6 +115,7 @@ fun HomeRoute(
         onPause = viewModel::pause,
         onResume = viewModel::resume,
         onDismissResult = viewModel::dismissResult,
+        isPractice = isPractice,
         onCompletedCategoryChanged = viewModel::updateCompletedSessionCategory,
         onCompletedNotesChanged = viewModel::updateCompletedSessionNotes,
     )
@@ -141,6 +144,7 @@ private fun HomeScreen(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onDismissResult: () -> Unit,
+    isPractice: Boolean,
     onCompletedCategoryChanged: (SessionCategory) -> Unit,
     onCompletedNotesChanged: (String) -> Unit,
 ) {
@@ -206,14 +210,15 @@ private fun HomeScreen(
                 onEndSession = onEndSession,
             )
 
+            // The onboarding test drive has no result dialogs — the tour picks up from here.
             is TimerPhase.Failed -> {
                 setupContent()
-                SessionFailedDialog(onDismiss = onDismissResult)
+                if (!isPractice) SessionFailedDialog(onDismiss = onDismissResult)
             }
 
             is TimerPhase.Completed -> {
                 setupContent()
-                SessionCompleteDialog(
+                if (!isPractice) SessionCompleteDialog(
                     result = phase.result,
                     categories = categories,
                     onCategorySelected = onCompletedCategoryChanged,
@@ -287,7 +292,10 @@ private fun SetupContent(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+        Row(
+            modifier = Modifier.spotlightTarget("timer.modes"),
+            horizontalArrangement = Arrangement.spacedBy(24.dp),
+        ) {
             WithTooltip(
                 tooltipText = stringResource(R.string.overtime_tooltip),
             ) {
@@ -325,7 +333,9 @@ private fun SetupContent(
 
     val controlsBlock: @Composable (Dp) -> Unit = { groupGap ->
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .spotlightTarget("timer.presets"),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -352,7 +362,8 @@ private fun SetupContent(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(56.dp),
+                    .height(56.dp)
+                    .spotlightTarget("timer.start"),
             ) {
                 WithTooltip(tooltipText = stringResource(R.string.start_tooltip)) {
                     Button(
@@ -365,7 +376,11 @@ private fun SetupContent(
                 }
             }
 
-            Box(modifier = Modifier.size(56.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .spotlightTarget("timer.freehand"),
+            ) {
                 WithTooltip(tooltipText = stringResource(R.string.freehand_tooltip)) {
                     Button(
                         onClick = onFreehandSelected,
@@ -472,6 +487,7 @@ private fun DurationRing(
             // The number (and its unit) is the way to set a one-off, non-preset duration.
             Column(
                 modifier = Modifier
+                    .spotlightTarget("timer.duration")
                     .clip(RoundedCornerShape(20.dp))
                     .clickable(onClickLabel = stringResource(R.string.set_custom_duration_action), onClick = onEditDuration)
                     .padding(horizontal = 12.dp, vertical = 2.dp),
@@ -537,6 +553,7 @@ private fun CategoryRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .spotlightTarget("timer.categories")
             .horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -58,6 +59,7 @@ class SettingsRepository(context: Context) {
             ),
             autoBackupFolderUri = this[Keys.AUTO_BACKUP_FOLDER],
             onboardingCompleted = this[Keys.ONBOARDING_COMPLETED] ?: defaults.onboardingCompleted,
+            toursSeen = this[Keys.TOURS_SEEN] ?: defaults.toursSeen,
         )
     }
 
@@ -82,6 +84,7 @@ class SettingsRepository(context: Context) {
         this[Keys.RING_FADE] = s.ring.fade
         setOrRemove(Keys.AUTO_BACKUP_FOLDER, s.autoBackupFolderUri)
         this[Keys.ONBOARDING_COMPLETED] = s.onboardingCompleted
+        this[Keys.TOURS_SEEN] = s.toursSeen
     }
 
     private fun androidx.datastore.preferences.core.MutablePreferences.setOrRemove(
@@ -115,5 +118,6 @@ class SettingsRepository(context: Context) {
         val RING_FADE = booleanPreferencesKey("ring_fade")
         val AUTO_BACKUP_FOLDER = stringPreferencesKey("auto_backup_folder_uri")
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val TOURS_SEEN = stringSetPreferencesKey("tours_seen")
     }
 }

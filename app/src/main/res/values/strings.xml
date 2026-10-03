@@ -344,6 +344,42 @@
     <string name="replay_intro">Replay intro</string>
     <string name="replay_intro_subtitle">See the welcome screens again</string>
 
+    <!-- Spotlight tours (shown the first time each tab is opened) -->
+    <string name="tour_step_counter">%1$d of %2$d</string>
+    <string name="tour_skip">Skip tour</string>
+    <string name="tour_done">Done</string>
+    <string name="tour_timer_duration_title">Set any duration</string>
+    <string name="tour_timer_duration_body">Tap the number to type a one-off time that isn\'t saved as a preset.</string>
+    <string name="tour_timer_modes_title">Session modes</string>
+    <string name="tour_timer_modes_body">Overtime, Do Not Disturb and pause on pickup. Tap to switch each on or off — long-press any button in the app for a hint.</string>
+    <string name="tour_timer_presets_title">Quick picks</string>
+    <string name="tour_timer_presets_body">Your saved durations. Add, edit or remove them in Settings → Durations.</string>
+    <string name="tour_timer_categories_title">What it counts as</string>
+    <string name="tour_timer_categories_body">Pick a category for the session. You can still change it when it ends, or later from Stats.</string>
+    <string name="tour_timer_start_title">Start</string>
+    <string name="tour_timer_start_body">Tap Start, then put your phone face down within 5 seconds.</string>
+    <string name="tour_timer_freehand_title">Freehand</string>
+    <string name="tour_timer_freehand_body">No target: starts straight away and runs until you pick your phone up.</string>
+    <string name="tour_stats_summary_title">Your numbers</string>
+    <string name="tour_stats_summary_body">Your streak, today, this month and all-time focus at a glance.</string>
+    <string name="tour_stats_grid_title">Consistency grid</string>
+    <string name="tour_stats_grid_body">One square per day — the brighter, the more you focused. Tap a day to see its total.</string>
+    <string name="tour_stats_weekly_title">Weekly snapshot</string>
+    <string name="tour_stats_weekly_body">Focus time for each day of the week. Swipe sideways to look back at earlier weeks.</string>
+    <string name="tour_stats_recent_title">Recent sessions</string>
+    <string name="tour_stats_recent_body">Tap a session to change its category, length or notes, or to delete it. If you took the test drive, it\'s shown at the top as a preview — it isn\'t saved.</string>
+    <string name="tour_test_drive_title">Take a test drive</string>
+    <string name="tour_test_drive_body">Tap Try it, then flip your phone face down. It\'s only 5 seconds and won\'t be saved.</string>
+    <string name="tour_test_drive_try">Try it</string>
+    <string name="tour_test_drive_skip">Skip test drive</string>
+    <string name="tour_test_drive_session_name">Test drive</string>
+    <string name="tour_settings_lists_title">Durations and categories</string>
+    <string name="tour_settings_lists_body">Manage the quick-pick times and categories shown on the Timer screen. Categories can be dragged into any order.</string>
+    <string name="tour_settings_appearance_title">Make it yours</string>
+    <string name="tour_settings_appearance_body">Theme, Material You or your own accent colour, and the style of the ring.</string>
+    <string name="tour_settings_data_title">Your data</string>
+    <string name="tour_settings_data_body">Export to CSV, back up and restore, or keep an automatic backup in a folder such as Google Drive.</string>
+
     <!-- Notification -->
     <string name="notification_channel_name">Focus sessions</string>
     <string name="notification_channel_description">Shows the countdown while a focus session is active</string>

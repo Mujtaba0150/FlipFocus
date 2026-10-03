@@ -118,9 +118,12 @@ class FocusForegroundService : LifecycleService() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 val target = activeConfig?.targetSeconds
                 if (target != null && phase.result.focusedSeconds >= target) alertTargetReached()
-                lifecycleScope.launch {
-                    repository.recordSession(phase.result)
-                    runAutoBackup()
+                // The onboarding test drive is never saved (or backed up).
+                if (activeConfig?.practice != true) {
+                    lifecycleScope.launch {
+                        repository.recordSession(phase.result)
+                        runAutoBackup()
+                    }
                 }
                 // Stays alive (but not foreground) until the result dialog is dismissed —
                 // that dismissal calls giveUp(), landing in the Idle branch above.

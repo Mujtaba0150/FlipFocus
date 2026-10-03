@@ -121,6 +121,7 @@ import androidx.annotation.StringRes
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.focusdown.app.R
+import dev.focusdown.app.ui.components.spotlightTarget
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 
@@ -136,6 +137,7 @@ fun SettingsRoute(
     val current = settings ?: return
 
     BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+
     val back = { page = SettingsPage.MAIN }
 
     // Appearance manages its own scrolling so its live preview can stay pinned on screen.
@@ -152,7 +154,7 @@ fun SettingsRoute(
             when (page) {
                 SettingsPage.MAIN -> MainPage(
                     onNavigate = { page = it },
-                    onReplayIntro = { viewModel.update { it.copy(onboardingCompleted = false) } },
+                    onReplayIntro = { viewModel.update { it.copy(onboardingCompleted = false, toursSeen = emptySet()) } },
                 )
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
                 SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
@@ -181,9 +183,9 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
         SectionLabel(stringResource(R.string.preferences))
         SettingsGroup {
             SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
-            SettingsRow(Icons.Filled.Timer, stringResource(R.string.durations), stringResource(R.string.durations_row_subtitle), onClick = { onNavigate(SettingsPage.DURATIONS) })
-            SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) })
-            SettingsRow(Icons.Filled.Palette, stringResource(R.string.appearance), stringResource(R.string.appearance_subtitle), onClick = { onNavigate(SettingsPage.APPEARANCE) })
+            SettingsRow(Icons.Filled.Timer, stringResource(R.string.durations), stringResource(R.string.durations_row_subtitle), onClick = { onNavigate(SettingsPage.DURATIONS) }, modifier = Modifier.spotlightTarget("settings.durations"))
+            SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
+            SettingsRow(Icons.Filled.Palette, stringResource(R.string.appearance), stringResource(R.string.appearance_subtitle), onClick = { onNavigate(SettingsPage.APPEARANCE) }, modifier = Modifier.spotlightTarget("settings.appearance"))
             SettingsRow(
                 icon = Icons.Filled.Language,
                 title = stringResource(R.string.language),
@@ -202,7 +204,7 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
 
         SectionLabel(stringResource(R.string.data_management))
         SettingsGroup {
-            SettingsRow(Icons.Outlined.Storage, stringResource(R.string.data), stringResource(R.string.data_subtitle), onClick = { onNavigate(SettingsPage.DATA) })
+            SettingsRow(Icons.Outlined.Storage, stringResource(R.string.data), stringResource(R.string.data_subtitle), onClick = { onNavigate(SettingsPage.DATA) }, modifier = Modifier.spotlightTarget("settings.data"))
         }
 
         SectionLabel(stringResource(R.string.about_app))

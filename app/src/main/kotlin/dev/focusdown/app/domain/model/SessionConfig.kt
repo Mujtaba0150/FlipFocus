@@ -18,6 +18,11 @@ data class SessionConfig(
      * or via Give Up.
      */
     val noPauseEnabled: Boolean = false,
+    /**
+     * The onboarding test drive: runs like any session but is never recorded or backed up.
+     * It's the only way to run a session shorter than a minute.
+     */
+    val practice: Boolean = false,
 )
 
 /**

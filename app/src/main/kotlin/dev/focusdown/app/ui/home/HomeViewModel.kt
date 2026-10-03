@@ -146,6 +146,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startPreset(minutes: Int) = startWithTarget(minutes * SECONDS_PER_MINUTE)
 
+    private val mutableIsPractice = MutableStateFlow(false)
+    /** True while the onboarding test drive is running or showing its result. */
+    val isPractice: StateFlow<Boolean> = mutableIsPractice.asStateFlow()
+
+    /** The onboarding test drive: a 5-second session that's never saved. */
+    fun startPractice() {
+        mutableIsPractice.value = true
+        startService(
+            config = SessionConfig(
+                targetSeconds = PRACTICE_SECONDS,
+                overtimeEnabled = false,
+                dndEnabled = false,
+                noPauseEnabled = false,
+                practice = true,
+            ),
+        )
+    }
+
+    /** Ends the test drive (whatever state it's in) and returns the timer to setup. */
+    fun finishPractice() {
+        mutableIsPractice.value = false
+        serviceBinder?.service?.giveUp()
+    }
+
 
     fun startFreehand() {
         startService(
@@ -235,6 +259,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     private companion object {
         const val SECONDS_PER_MINUTE = 60L
+        const val PRACTICE_SECONDS = 5L
         const val STOP_TIMEOUT_MILLIS = 5_000L
         val DEFAULT_PRESET_MINUTES = listOf(15, 25, 30, 45, 60)
     }

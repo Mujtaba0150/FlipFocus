@@ -168,7 +168,14 @@ class FocusTimerEngine(
         val targetSeconds = config.targetSeconds
 
         if (orientationState.value != OrientationState.FACE_DOWN) {
-            val flippedInTime = runStartupGracePeriod(isResuming = resuming)
+            var flippedInTime = runStartupGracePeriod(isResuming = resuming)
+            if (!flippedInTime && config.practice && !resuming) {
+                // The onboarding test doesn't give up when the countdown runs out: it keeps
+                // insisting on the flip, for as long as it takes.
+                mutablePhase.value = TimerPhase.WaitingToStart(0, untimed = true)
+                orientationState.first { it == OrientationState.FACE_DOWN }
+                flippedInTime = true
+            }
             if (!flippedInTime) {
                 if (resuming) {
                     // Never fail out of a pause — just stay paused until asked again.

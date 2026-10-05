@@ -221,7 +221,7 @@ class FocusForegroundService : LifecycleService() {
     private fun notificationContent(phase: TimerPhase): Pair<String, String> = when (phase) {
         is TimerPhase.WaitingToStart ->
             getString(if (phase.isResuming) R.string.notification_resuming else R.string.notification_get_ready) to
-                getString(R.string.notification_flip_within, phase.secondsLeft)
+                if (phase.untimed) getString(R.string.notification_flip_for_test) else getString(R.string.notification_flip_within, phase.secondsLeft)
         is TimerPhase.Running -> when {
             !phase.isFaceDown -> getString(R.string.notification_focusing_lifted) to formatStopwatch(phase.elapsedSeconds)
             phase.targetSeconds != null && phase.elapsedSeconds >= phase.targetSeconds ->

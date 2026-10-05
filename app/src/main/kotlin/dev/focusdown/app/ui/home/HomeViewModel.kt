@@ -158,7 +158,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 targetSeconds = PRACTICE_SECONDS,
                 overtimeEnabled = false,
                 dndEnabled = false,
-                noPauseEnabled = false,
+                // Lifting the phone mid-test doesn't pause or fail it — it just finishes.
+                noPauseEnabled = true,
                 practice = true,
             ),
         )

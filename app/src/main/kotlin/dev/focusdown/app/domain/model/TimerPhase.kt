@@ -20,6 +20,11 @@ sealed interface TimerPhase {
     data class WaitingToStart(
         val secondsLeft: Int,
         val isResuming: Boolean = false,
+        /**
+         * The onboarding test's countdown ran out: it now waits, insisting on the flip, for as
+         * long as it takes. [secondsLeft] is unused.
+         */
+        val untimed: Boolean = false,
     ) : TimerPhase
 
     /**

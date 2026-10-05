@@ -259,6 +259,25 @@ class FocusTimerEngineTest {
     }
 
     @Test
+    fun `practice keeps insisting on the flip after its countdown instead of giving up`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_UP)
+        val engine = newEngine(orientation, startupGracePeriodSeconds = 3)
+        val config = SessionConfig(targetSeconds = 5, overtimeEnabled = false, dndEnabled = false, noPauseEnabled = true, practice = true)
+
+        engine.start(config, testCategory)
+        advanceTimeBy(1_500)
+        assertEquals(TimerPhase.WaitingToStart(2), engine.phase.value) // the normal countdown first
+
+        advanceTimeBy(30_000) // long after the countdown — still waiting, not idle
+        assertEquals(TimerPhase.WaitingToStart(0, untimed = true), engine.phase.value)
+
+        orientation.value = OrientationState.FACE_DOWN
+        advanceTimeBy(5_500)
+        val phase = engine.phase.value as TimerPhase.Completed
+        assertEquals(5L, phase.result.focusedSeconds)
+    }
+
+    @Test
     fun `giveUp abandons the session and nothing is logged`() = runTest {
         val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
         val engine = newEngine(orientation)

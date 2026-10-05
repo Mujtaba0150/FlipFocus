@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
@@ -57,6 +58,13 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.focusdown.app.R
 import dev.focusdown.app.ui.components.displayLabel
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -183,7 +191,7 @@ private fun HomeScreen(
                     onEndSession = onEndSession,
                 )
             } else {
-                WaitingToStartContent(secondsLeft = phase.secondsLeft, onCancel = onGiveUp)
+                WaitingToStartContent(secondsLeft = phase.secondsLeft, untimed = phase.untimed, onCancel = onGiveUp)
             }
 
             is TimerPhase.Running -> SessionContent(
@@ -696,25 +704,48 @@ private fun BottomActionButton(
 @Composable
 private fun WaitingToStartContent(
     secondsLeft: Int,
+    untimed: Boolean,
     onCancel: () -> Unit,
 ) {
     SessionLayout(
         portraitRingSize = 250.dp,
         ring = { size ->
             FocusRing(
-                progress = secondsLeft / FocusTimerEngine.DEFAULT_STARTUP_GRACE_PERIOD_SECONDS.toFloat(),
+                // Once the onboarding test's countdown runs out, the ring stays full while it insists on the flip.
+                progress = if (untimed) 1f else secondsLeft / FocusTimerEngine.DEFAULT_STARTUP_GRACE_PERIOD_SECONDS.toFloat(),
                 modifier = Modifier.size(size),
                 animate = true,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("$secondsLeft", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
-                    Text(stringResource(R.string.seconds_unit), style = MaterialTheme.typography.titleMedium)
+                if (untimed) {
+                    // A phone that keeps flipping over: shows exactly what to do.
+                    val flip by rememberInfiniteTransition(label = "insistFlip").animateFloat(
+                        initialValue = 0f,
+                        targetValue = 180f,
+                        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "insistFlipAngle",
+                    )
+                    Icon(
+                        Icons.Filled.Smartphone,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(size / 3)
+                            .graphicsLayer {
+                                rotationX = flip
+                                cameraDistance = 12f * density
+                            },
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("$secondsLeft", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
+                        Text(stringResource(R.string.seconds_unit), style = MaterialTheme.typography.titleMedium)
+                    }
                 }
             }
         },
         message = {
             Text(
-                text = stringResource(R.string.flip_to_begin),
+                text = stringResource(if (untimed) R.string.flip_to_start_test else R.string.flip_to_begin),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,

@@ -402,6 +402,8 @@ private fun SpotlightOverlay(controller: SpotlightController, tour: SpotlightTou
             } else {
                 if (from != null) rect.snapTo(from)
                 coroutineScope {
+                    // Moved on before the telescope finished closing: finish it alongside.
+                    if (iris.value < 1f) launch { iris.animateTo(1f, move()) }
                     launch { rect.animateTo(shown, move()) }
                     launch { anchor.animateTo(anchorY, move()) }
                     launch { side.animateTo(sideV, move()) }

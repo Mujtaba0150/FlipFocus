@@ -39,8 +39,19 @@ android {
         }
         release {
             signingConfig = signingConfigs.getByName("localRelease")
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // R8 matters a lot for Compose: it inlines and strips debug-only code paths, which
+            // is what keeps animations smooth on a fresh install, before anything has warmed up.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+        }
+        // Optimised like a release (not debuggable, so animations run at real speed), but signed
+        // with the debug key so it installs over a debug build and keeps the app's data.
+        // `./gradlew :app:installBenchmark` to judge smoothness on a device.
+        create("benchmark") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
         }
     }
 

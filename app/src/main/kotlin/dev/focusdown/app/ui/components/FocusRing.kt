@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,30 +53,36 @@ fun FocusRing(
     trackColor: Color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
     animate: Boolean = false,
     ring: RingSettings = LocalRingSettings.current,
+    /**
+     * For progress that changes every frame (an animation): read only while drawing, so the
+     * ring isn't rebuilt each frame. Overrides [progress], with no smoothing of its own.
+     */
+    progressProvider: (() -> Float)? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
-    val animatedProgress by animateFloatAsState(
+    val animatedProgress = animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec = tween(durationMillis = 400),
         label = "ringProgress",
     )
 
-    val phase = if (animate && ring.animate && ring.style == RingStyle.WAVY) {
-        val transition = rememberInfiniteTransition(label = "ringWave")
-        val value by transition.animateFloat(
+    // Animated values are only read inside the Canvas below, while drawing — reading them here
+    // would rebuild the ring (and its content) on every frame of the wave.
+    val phase: State<Float>? = if (animate && ring.animate && ring.style == RingStyle.WAVY) {
+        rememberInfiniteTransition(label = "ringWave").animateFloat(
             initialValue = 0f,
             targetValue = (2 * PI).toFloat(),
             animationSpec = infiniteRepeatable(tween(durationMillis = 3_000, easing = LinearEasing), RepeatMode.Restart),
             label = "ringWavePhase",
         )
-        value
     } else {
-        0f
+        null
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRing(animatedProgress, color, trackColor, ring, phase)
+            val p = progressProvider?.invoke()?.coerceIn(0f, 1f) ?: animatedProgress.value
+            drawRing(p, color, trackColor, ring, phase?.value ?: 0f)
         }
         content()
     }

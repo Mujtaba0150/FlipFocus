@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import dev.focusdown.app.ui.components.glideToItem
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import dev.focusdown.app.domain.stats.StatsCalculator
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -132,10 +139,10 @@ fun StatsRoute(
 
     // Scroll positions the guided tour asks for, so each highlighted card is on screen.
     val listState = rememberLazyListState()
-    SpotlightAction("stats.top") { listState.animateScrollToItem(0) }
-    SpotlightAction("stats.grid") { listState.animateScrollToItem(STATS_ITEM_GRID) }
-    SpotlightAction("stats.weekly") { listState.animateScrollToItem(STATS_ITEM_WEEKLY) }
-    SpotlightAction("stats.recent") { listState.animateScrollToItem(STATS_ITEM_RECENT) }
+    SpotlightAction("stats.top") { listState.glideToItem(0) }
+    SpotlightAction("stats.grid") { listState.glideToItem(STATS_ITEM_GRID) }
+    SpotlightAction("stats.weekly") { listState.glideToItem(STATS_ITEM_WEEKLY) }
+    SpotlightAction("stats.recent") { listState.glideToItem(STATS_ITEM_RECENT) }
 
     if (showHistory) {
         HistoryScreen(
@@ -395,17 +402,38 @@ private fun ConsistencyGrid(weeks: List<List<HeatmapDay>>) {
         val gap = 4.dp
         val cell = (maxWidth - gap * (weeks.size - 1)) / weeks.size
 
+        val rows = weeks.maxOfOrNull { it.size } ?: 0
         Column {
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                weeks.forEach { week ->
-                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-                        week.forEach { day ->
-                            Box(
-                                modifier = Modifier
-                                    .size(cell)
-                                    .clip(RoundedCornerShape(cell * 0.28f))
-                                    .background(if (day.isFuture) Color.Transparent else levels[levelOf(day.seconds)])
-                                    .clickable(enabled = !day.isFuture) { selected = day },
+            // Drawn in one go rather than as a separate tappable box per day: building well
+            // over a hundred little boxes each time the grid scrolled into view made scrolling
+            // the Stats screen stutter. Columns are weeks, rows are days.
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(cell * rows + gap * (rows - 1).coerceAtLeast(0))
+                    .pointerInput(weeks) {
+                        detectTapGestures { pos ->
+                            val stride = (cell + gap).toPx()
+                            val column = (pos.x / stride).toInt()
+                            val row = (pos.y / stride).toInt()
+                            // Taps in the gaps between cells don't count.
+                            val inCell = pos.x - column * stride <= cell.toPx() && pos.y - row * stride <= cell.toPx()
+                            val day = weeks.getOrNull(column)?.getOrNull(row)
+                            if (inCell && day != null && !day.isFuture) selected = day
+                        }
+                    },
+            ) {
+                val cellPx = cell.toPx()
+                val stride = (cell + gap).toPx()
+                val corner = CornerRadius(cellPx * 0.28f)
+                weeks.forEachIndexed { column, week ->
+                    week.forEachIndexed { row, day ->
+                        if (!day.isFuture) {
+                            drawRoundRect(
+                                color = levels[levelOf(day.seconds)],
+                                topLeft = Offset(column * stride, row * stride),
+                                size = Size(cellPx, cellPx),
+                                cornerRadius = corner,
                             )
                         }
                     }

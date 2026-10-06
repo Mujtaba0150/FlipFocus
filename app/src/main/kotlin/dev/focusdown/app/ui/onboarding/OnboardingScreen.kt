@@ -122,7 +122,13 @@ fun OnboardingRoute(
             if (!isLast) TextButton(onClick = onFinished) { Text(stringResource(R.string.onboarding_skip)) }
         }
 
-        HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { index ->
+        // All pages are built up front, while the first is showing, rather than mid-swipe —
+        // building a page during the swipe made it stutter on a fresh install.
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = PAGE_COUNT - 1,
+            modifier = Modifier.weight(1f),
+        ) { index ->
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -223,7 +229,7 @@ private fun PageBody(text: String) {
 private fun WelcomePage() {
     val transition = rememberInfiniteTransition(label = "welcome")
     // The ring fills over a few seconds, then starts again.
-    val progress by transition.animateFloat(
+    val progress = transition.animateFloat(
         initialValue = 0.05f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(durationMillis = 4_000, easing = LinearEasing), RepeatMode.Restart),
@@ -247,7 +253,7 @@ private fun WelcomePage() {
     )
 
     Spacer(modifier = Modifier.height(16.dp))
-    FocusRing(progress = progress, animate = true, modifier = Modifier.size(220.dp)) {
+    FocusRing(progress = 0f, progressProvider = { progress.value }, animate = true, modifier = Modifier.size(220.dp)) {
         Icon(
             Icons.Filled.Smartphone,
             contentDescription = null,

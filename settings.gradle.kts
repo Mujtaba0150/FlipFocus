@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "FaceDownOSS"
 include(":app")
+include(":baselineprofile")

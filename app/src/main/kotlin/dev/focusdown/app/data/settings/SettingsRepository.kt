@@ -43,6 +43,7 @@ class SettingsRepository(context: Context) {
             dndEnabled = this[Keys.DND] ?: defaults.dndEnabled,
             overtimeEnabled = this[Keys.OVERTIME] ?: defaults.overtimeEnabled,
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
+            lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
             pureBlack = this[Keys.PURE_BLACK] ?: defaults.pureBlack,
             useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
@@ -70,6 +71,7 @@ class SettingsRepository(context: Context) {
         this[Keys.DND] = s.dndEnabled
         this[Keys.OVERTIME] = s.overtimeEnabled
         this[Keys.NO_PAUSE] = s.noPauseEnabled
+        this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
         this[Keys.THEME_MODE] = s.themeMode.name
         this[Keys.PURE_BLACK] = s.pureBlack
         this[Keys.DYNAMIC_COLOR] = s.useDynamicColor
@@ -104,6 +106,7 @@ class SettingsRepository(context: Context) {
         val DND = booleanPreferencesKey("dnd_enabled")
         val OVERTIME = booleanPreferencesKey("overtime_enabled")
         val NO_PAUSE = booleanPreferencesKey("no_pause_enabled")
+        val LOCK_SCREEN = booleanPreferencesKey("lock_screen_view")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")

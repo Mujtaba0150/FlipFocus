@@ -34,6 +34,21 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.focusdown.app.R
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.launch
 
 /** Big, heavy italic screen heading used at the top of every tab. */
 @Composable
@@ -186,5 +201,48 @@ fun formatDurationShort(totalSeconds: Long): String {
         hours > 0 && minutes > 0 -> stringResource(R.string.duration_h_m, hours, minutes)
         hours > 0 -> stringResource(R.string.duration_h, hours)
         else -> stringResource(R.string.duration_m, minutes)
+    }
+}
+
+/**
+ * A button that only fires once it's been held down for [holdMillis], filling up as it's
+ * held — for actions that mustn't happen by accident (e.g. from a phone in a pocket).
+ */
+@Composable
+fun HoldToConfirmButton(
+    label: String,
+    onConfirmed: () -> Unit,
+    modifier: Modifier = Modifier,
+    color: Color = MaterialTheme.colorScheme.error,
+    onColor: Color = MaterialTheme.colorScheme.onError,
+    holdMillis: Int = 1_200,
+) {
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val confirm by rememberUpdatedState(onConfirmed)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = 0.18f))
+            .drawBehind { drawRect(color, size = Size(size.width * progress.value, size.height)) }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        val hold = scope.launch {
+                            progress.animateTo(1f, tween(((1f - progress.value) * holdMillis).toInt(), easing = LinearEasing))
+                            confirm()
+                        }
+                        tryAwaitRelease()
+                        if (progress.value < 1f) {
+                            hold.cancel()
+                            scope.launch { progress.animateTo(0f, tween(200)) }
+                        }
+                    },
+                )
+            }
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = if (progress.value > 0.5f) onColor else color, fontWeight = FontWeight.Bold)
     }
 }

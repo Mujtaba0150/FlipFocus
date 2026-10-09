@@ -86,6 +86,9 @@ import dev.focusdown.app.ui.components.ScreenTitle
 import android.text.format.DateFormat
 import java.util.Date
 import dev.focusdown.app.ui.components.spotlightTarget
+import dev.focusdown.app.ui.components.HoldToConfirmButton
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.delay
 
 @Composable
 fun HomeRoute(
@@ -344,7 +347,9 @@ private fun SetupContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .spotlightTarget("timer.presets"),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            // Each chip has invisible touch padding above and below it (8dp each), so the rows
+            // overlap by that much: the visible gap then matches the 8dp between chips in a row.
+            verticalArrangement = Arrangement.spacedBy((-8).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             DurationChipRow(firstChipRow, selectedMinutes, onPresetTapped = { selectedMinutes = it })
@@ -865,6 +870,8 @@ private fun SessionContent(
     onResume: () -> Unit,
     onGiveUp: () -> Unit,
     onEndSession: () -> Unit,
+    /** On the lock screen, ending the session either way needs a held confirmation. */
+    lockScreen: Boolean = false,
 ) {
     var showGiveUpConfirmation by rememberSaveable { mutableStateOf(false) }
     // Resuming doesn't carry the session's own numbers — keep showing the last known ones.
@@ -898,7 +905,8 @@ private fun SessionContent(
     }
 
     val (bigText, smallText) = when (state) {
-        is SessionUiState.Grace -> "${state.secondsLeft}" to stringResource(R.string.fail_in)
+        // The countdown to put it back; "Ends at" goes under it in the ring (endsAtInRing).
+        is SessionUiState.Grace -> "${state.secondsLeft}" to null
         is SessionUiState.Resuming -> "${state.secondsLeft}" to stringResource(R.string.flip_to_resume)
         else -> when {
             target == null -> formatStopwatch(elapsed) to stringResource(R.string.elapsed)
@@ -915,8 +923,32 @@ private fun SessionContent(
             !state.isFaceDown -> stringResource(R.string.phone_lifted) to stringResource(R.string.phone_lifted_detail)
             target == null -> stringResource(R.string.freehand) to stringResource(R.string.pickup_ends_session)
             inOvertime -> stringResource(R.string.overtime) to stringResource(R.string.pickup_ends_session)
-            else -> stringResource(R.string.timer_in_progress) to stringResource(R.string.ends_at, formatEndTime(target - elapsed))
+            else -> stringResource(R.string.timer_in_progress) to null
         }
+    }
+
+    // "Ends at" is now + the focus time still left. The clock only counts face-down
+    // time, so every pickup and pause pushes it later by exactly that long; it's recalculated
+    // every second so it keeps moving while the clock is frozen (picked up, paused).
+    val now by produceState(System.currentTimeMillis()) {
+        while (true) {
+            delay(1_000L - System.currentTimeMillis() % 1_000L)
+            value = System.currentTimeMillis()
+        }
+    }
+    val timeFormat = DateFormat.getTimeFormat(LocalContext.current)
+    // Only shown while the phone is picked up mid-session — the one time it's needed.
+    val pickedUp = when (state) {
+        is SessionUiState.Grace, is SessionUiState.Paused -> true
+        is SessionUiState.Running -> !state.isFaceDown
+        is SessionUiState.Resuming -> false
+    }
+    // In the ring while picked up or paused; below it when lifted in no-pause mode.
+    val endsAtInRing = state is SessionUiState.Grace || state is SessionUiState.Paused
+    val endsAt = if (pickedUp && target != null && !inOvertime) {
+        stringResource(R.string.ends_at, timeFormat.format(Date(now + (target - elapsed) * 1_000L)))
+    } else {
+        null
     }
 
     SessionLayout(
@@ -935,19 +967,40 @@ private fun SessionContent(
                         style = if (bigText.length > 5) MaterialTheme.typography.displayMedium else MaterialTheme.typography.displayLarge,
                         fontWeight = FontWeight.Black,
                     )
-                    Text(smallText, style = MaterialTheme.typography.titleMedium)
+                    if (smallText != null) Text(smallText, style = MaterialTheme.typography.titleMedium)
+                    if (endsAtInRing && endsAt != null) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            endsAt,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                 }
             }
         },
         message = {
             Text(headline, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = detail,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            if (detail != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (endsAt != null && !endsAtInRing) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = endsAt,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+            }
         },
         actions = {
             Row(
@@ -1004,7 +1057,7 @@ private fun SessionContent(
                         },
                     ) {
                         Button(
-                            onClick = if (canFail) {
+                            onClick = if (canFail || lockScreen) {
                                 { showGiveUpConfirmation = true }
                             } else {
                                 onEndSession
@@ -1027,7 +1080,28 @@ private fun SessionContent(
         },
     )
 
-    if (showGiveUpConfirmation) {
+    if (showGiveUpConfirmation && lockScreen) {
+        // A phone in a pocket can tap twice; it can't hold a button down for over a second.
+        AlertDialog(
+            onDismissRequest = { showGiveUpConfirmation = false },
+            title = { Text(stringResource(if (canFail) R.string.give_up_title else R.string.end_session_title)) },
+            text = { Text(stringResource(if (canFail) R.string.give_up_body else R.string.end_session_body)) },
+            confirmButton = {
+                HoldToConfirmButton(
+                    label = stringResource(if (canFail) R.string.hold_to_give_up else R.string.hold_to_end),
+                    color = if (canFail) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    onColor = if (canFail) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary,
+                    onConfirmed = {
+                        showGiveUpConfirmation = false
+                        if (canFail) onGiveUp() else onEndSession()
+                    },
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showGiveUpConfirmation = false }) { Text(stringResource(R.string.keep_going)) }
+            },
+        )
+    } else if (showGiveUpConfirmation) {
         AlertDialog(
             onDismissRequest = { showGiveUpConfirmation = false },
             title = { Text(stringResource(R.string.give_up_title)) },
@@ -1047,6 +1121,25 @@ private fun SessionContent(
             },
         )
     }
+}
+
+/** The in-session view for the lock-screen timer: the same screen, with held confirmations. */
+@Composable
+internal fun LockScreenSession(
+    phase: TimerPhase,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
+    onGiveUp: () -> Unit,
+    onEndSession: () -> Unit,
+) {
+    val state = when (phase) {
+        is TimerPhase.Running -> SessionUiState.Running(phase.elapsedSeconds, phase.targetSeconds, phase.canFail, phase.isFaceDown)
+        is TimerPhase.GracePeriod -> SessionUiState.Grace(phase.elapsedSeconds, phase.targetSeconds, phase.graceSecondsLeft)
+        is TimerPhase.Paused -> SessionUiState.Paused(phase.elapsedSeconds, phase.targetSeconds, phase.canFail)
+        is TimerPhase.WaitingToStart -> SessionUiState.Resuming(phase.secondsLeft)
+        else -> return
+    }
+    SessionContent(state, onPause, onResume, onGiveUp, onEndSession, lockScreen = true)
 }
 
 @Composable

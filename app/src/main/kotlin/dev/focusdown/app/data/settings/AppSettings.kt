@@ -49,6 +49,8 @@ data class AppSettings(
     val dndEnabled: Boolean = false,
     val overtimeEnabled: Boolean = false,
     val noPauseEnabled: Boolean = false,
+    /** Show the running timer over the lock screen (needs "Display over other apps"). */
+    val lockScreenEnabled: Boolean = false,
 
     // Appearance
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

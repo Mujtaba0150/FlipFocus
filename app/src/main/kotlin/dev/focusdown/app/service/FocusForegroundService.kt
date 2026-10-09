@@ -35,6 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dev.focusdown.app.R
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import dev.focusdown.app.ui.lockscreen.LockScreenActivity
 
 /**
  * Owns the [FocusTimerEngine] for the lifetime of an actual focus session — not the
@@ -65,6 +69,12 @@ class FocusForegroundService : LifecycleService() {
     }
 
     private var activeConfig: SessionConfig? = null
+    private var lockScreenEnabled = false
+
+    /** The screen going off mid-run is when the lock-screen view is put in place. */
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = showOnLockScreenIfWanted()
+    }
     /** So the "timer finished" alert fires once per session, even with overtime. */
     private var alertedForTarget = false
 
@@ -73,6 +83,36 @@ class FocusForegroundService : LifecycleService() {
         createNotificationChannel()
         lifecycleScope.launch {
             engine.phase.collect { phase -> onPhaseChanged(phase) }
+        }
+        lifecycleScope.launch {
+            settingsRepository.settings.collect { lockScreenEnabled = it.lockScreenEnabled }
+        }
+        ContextCompat.registerReceiver(
+            this,
+            screenOffReceiver,
+            IntentFilter(Intent.ACTION_SCREEN_OFF),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(screenOffReceiver) }
+        super.onDestroy()
+    }
+
+    /**
+     * Opens [LockScreenActivity] behind the now-off screen, so the timer is there when the
+     * phone wakes. Only while the timer is running (not while waiting for the flip or paused),
+     * never for the onboarding test, and only with "Display over other apps" — the permission
+     * that lets an app open a screen from the background.
+     */
+    private fun showOnLockScreenIfWanted() {
+        if (!lockScreenEnabled || activeConfig?.practice == true) return
+        if (!android.provider.Settings.canDrawOverlays(this)) return
+        val phase = engine.phase.value
+        if (phase !is TimerPhase.Running && phase !is TimerPhase.GracePeriod) return
+        runCatching {
+            startActivity(Intent(this, LockScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
     }
 

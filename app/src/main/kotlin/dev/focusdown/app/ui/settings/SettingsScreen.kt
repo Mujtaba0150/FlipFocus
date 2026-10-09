@@ -122,6 +122,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import dev.focusdown.app.R
 import dev.focusdown.app.ui.components.spotlightTarget
+import androidx.compose.material.icons.filled.ScreenLockPortrait
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 
@@ -314,6 +317,31 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
             }
             SwitchRow(Icons.Filled.Pause, stringResource(R.string.no_pause_mode), stringResource(R.string.no_pause_mode_subtitle), settings.noPauseEnabled) { on ->
                 viewModel.update { it.copy(noPauseEnabled = on) }
+            }
+        }
+
+        // Showing over the lock screen needs "Display over other apps"; re-checked whenever
+        // the screen comes back, e.g. from the system page that grants it.
+        val context = LocalContext.current
+        var canOverlay by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+        LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canOverlay = android.provider.Settings.canDrawOverlays(context) }
+        Spacer(modifier = Modifier.height(16.dp))
+        SectionLabel(stringResource(R.string.lock_screen_section))
+        SettingsGroup {
+            SwitchRow(
+                Icons.Filled.ScreenLockPortrait,
+                stringResource(R.string.lock_screen_view),
+                stringResource(
+                    if (settings.lockScreenEnabled && !canOverlay) R.string.lock_screen_view_needs_permission else R.string.lock_screen_view_subtitle,
+                ),
+                settings.lockScreenEnabled && canOverlay,
+            ) { on ->
+                if (on && !canOverlay) {
+                    context.startActivity(
+                        Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+                    )
+                }
+                viewModel.update { it.copy(lockScreenEnabled = on) }
             }
         }
     }

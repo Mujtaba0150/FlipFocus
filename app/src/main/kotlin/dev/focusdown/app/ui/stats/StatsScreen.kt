@@ -111,6 +111,21 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import dev.focusdown.app.ui.components.spotlightTarget
 import dev.focusdown.app.ui.components.LocalSpotlight
 import dev.focusdown.app.ui.components.SpotlightAction
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.HorizontalDivider
 
 @Composable
 fun StatsRoute(
@@ -156,6 +171,7 @@ fun StatsRoute(
             modifier = modifier,
             summary = summary,
             dailyTotals = dailyTotals,
+            sessions = sessions,
             listState = listState,
             recent = sessions.take(RECENT_COUNT),
             hasMore = sessions.size > RECENT_COUNT,
@@ -189,7 +205,7 @@ const val PRACTICE_PREVIEW_SESSION_ID = -1L
 // LazyColumn item positions in StatsOverview, used to scroll tour steps into view.
 private const val STATS_ITEM_GRID = 3
 private const val STATS_ITEM_WEEKLY = 4
-private const val STATS_ITEM_RECENT = 6
+private const val STATS_ITEM_RECENT = 5
 private val BAR_MAX_HEIGHT = 100.dp
 
 @Composable
@@ -197,12 +213,28 @@ private fun StatsOverview(
     modifier: Modifier,
     summary: StatsSummary,
     dailyTotals: Map<LocalDate, Long>,
+    sessions: List<SessionRecord>,
     listState: LazyListState,
     recent: List<SessionRecord>,
     hasMore: Boolean,
     onSeeAll: () -> Unit,
     onSessionClick: (SessionRecord) -> Unit,
 ) {
+    // The insights follow the week the weekly snapshot is showing.
+    val today = remember { LocalDate.now() }
+    val currentWeek = StatsCalculator.weekStart(today)
+    var shownWeek by rememberSaveable { mutableStateOf(currentWeek.toEpochDay()) }
+    val weekStart = LocalDate.ofEpochDay(shownWeek)
+    val weekSummary = remember(sessions, weekStart) {
+        val zone = ZoneId.systemDefault()
+        val end = weekStart.plusWeeks(1)
+        val inWeek = sessions.filter {
+            val date = Instant.ofEpochMilli(it.startedAtEpochMillis).atZone(zone).toLocalDate()
+            !date.isBefore(weekStart) && date.isBefore(end)
+        }
+        StatsCalculator.calculate(inWeek, today, zone)
+    }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         state = listState,
@@ -275,13 +307,23 @@ private fun StatsOverview(
             }
         }
 
+        // One card: the week chosen at the top drives both the chart and the insights under it.
         item {
-            Box(modifier = Modifier.spotlightTarget("stats.weekly")) {
-                StatsCard(title = stringResource(R.string.weekly_snapshot)) { WeeklySnapshot(dailyTotals) }
+            StatsCard(title = stringResource(R.string.weekly_snapshot)) {
+                Column(modifier = Modifier.spotlightTarget("stats.weekly")) {
+                    WeeklySnapshot(dailyTotals, onWeekShown = { shownWeek = it.toEpochDay() })
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(stringResource(R.string.insights), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(12.dp))
+                Insights(
+                    weekSummary,
+                    emptyText = stringResource(if (sessions.isEmpty()) R.string.insights_empty else R.string.insights_empty_week),
+                )
             }
         }
-
-        item { StatsCard(title = stringResource(R.string.insights)) { Insights(summary) } }
 
         item {
             Row(
@@ -493,7 +535,8 @@ private fun ConsistencyGrid(weeks: List<List<HeatmapDay>>) {
  * Swipe — or use the arrows — to browse earlier and later weeks.
  */
 @Composable
-private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>) {
+private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>, onWeekShown: (LocalDate) -> Unit) {
+    val reportWeek by rememberUpdatedState(onWeekShown)
     val today = remember { LocalDate.now() }
     val currentWeek = StatsCalculator.weekStart(today)
     val earliest = dailyTotals.keys.minOrNull()
@@ -508,19 +551,35 @@ private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>) {
         val pagerState = rememberPagerState(initialPage = weekCount - 1, pageCount = { weekCount })
         val scope = rememberCoroutineScope()
         val page = pagerState.currentPage
+        var showPicker by rememberSaveable { mutableStateOf(false) }
+        // Tell the insights which week has settled into view (not every page swiped past).
+        LaunchedEffect(pagerState) {
+            snapshotFlow { pagerState.settledPage }.collect { reportWeek(weekAt(it)) }
+        }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(
                 onClick = { scope.launch { pagerState.animateScrollToPage(page - 1) } },
                 enabled = page > 0,
             ) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.previous_week)) }
-            Text(
-                weekLabel(weekAt(page), currentWeek, today),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
+            // Tap the week to pick one from a wheel — much quicker than swiping far back.
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClickLabel = stringResource(R.string.choose_week)) { showPicker = true }
+                    .padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    weekLabel(weekAt(page), currentWeek, today),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                )
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+            }
             IconButton(
                 onClick = { scope.launch { pagerState.animateScrollToPage(page + 1) } },
                 enabled = page < weekCount - 1,
@@ -535,6 +594,155 @@ private fun WeeklySnapshot(dailyTotals: Map<LocalDate, Long>) {
                 dailyTotals = dailyTotals,
                 todayIndex = if (weekAt(index) == currentWeek) today.dayOfWeek.value - 1 else null,
             )
+        }
+
+        if (showPicker) {
+            WeekPickerSheet(
+                weekCount = weekCount,
+                initial = page,
+                label = { weekLabel(weekAt(it), currentWeek, today) },
+                total = { index -> (0L until 7L).sumOf { dailyTotals[weekAt(index).plusDays(it)] ?: 0L } },
+                onPicked = { target ->
+                    showPicker = false
+                    scope.launch {
+                        // Glide to nearby weeks; jump straight to far ones.
+                        if (kotlin.math.abs(target - pagerState.currentPage) <= 3) pagerState.animateScrollToPage(target)
+                        else pagerState.scrollToPage(target)
+                    }
+                },
+                onDismiss = { showPicker = false },
+            )
+        }
+    }
+}
+
+private val WHEEL_ITEM_HEIGHT = 48.dp
+
+private object KeepScroll : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available
+}
+private const val WHEEL_VISIBLE_ITEMS = 5
+
+/** Index of the wheel row nearest the middle band right now. */
+private fun LazyListState.centeredIndex(): Int {
+    val info = layoutInfo
+    val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+    return info.visibleItemsInfo.minByOrNull { kotlin.math.abs(it.offset + it.size / 2 - center) }?.index ?: firstVisibleItemIndex
+}
+
+/**
+ * A vertical scroll wheel of every week, oldest at the top: flick to go back months at a
+ * time, it snaps to the week in the middle band (with a tick for each one passed), and each
+ * row shows that week's total so busy weeks are easy to spot.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WeekPickerSheet(
+    weekCount: Int,
+    initial: Int,
+    label: @Composable (Int) -> String,
+    total: (Int) -> Long,
+    onPicked: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // With a padding of two rows above and below, scrolling to a row puts it in the middle.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initial)
+    val centered by remember { derivedStateOf { listState.centeredIndex() } }
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var lastTick by remember { mutableStateOf(initial) }
+    LaunchedEffect(centered) {
+        if (centered != lastTick) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            lastTick = centered
+        }
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Text(
+            stringResource(R.string.choose_week),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 24.dp),
+        )
+        Spacer(modifier = Modifier.height(12.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(WHEEL_ITEM_HEIGHT * WHEEL_VISIBLE_ITEMS),
+        ) {
+            // The selection band.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(WHEEL_ITEM_HEIGHT)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.secondaryContainer),
+            )
+            val itemHeightPx = with(LocalDensity.current) { WHEEL_ITEM_HEIGHT.toPx() }
+            LazyColumn(
+                state = listState,
+                flingBehavior = rememberSnapFlingBehavior(listState),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = WHEEL_ITEM_HEIGHT * (WHEEL_VISIBLE_ITEMS / 2)),
+                // Keeps any leftover scroll at either end, so flicking hard to the oldest week
+                // doesn't carry on into the sheet and close it.
+                modifier = Modifier.fillMaxSize().nestedScroll(KeepScroll),
+            ) {
+                items(weekCount) { index ->
+                    val isCentered = index == centered
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(WHEEL_ITEM_HEIGHT)
+                            // Rows fade and shrink away from the middle, like a drum. Read while
+                            // drawing, so scrolling doesn't rebuild the rows.
+                            .graphicsLayer {
+                                val info = listState.layoutInfo
+                                val center = (info.viewportStartOffset + info.viewportEndOffset) / 2f
+                                val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+                                val distance = item?.let { kotlin.math.abs(it.offset + it.size / 2f - center) / itemHeightPx } ?: 2f
+                                alpha = (1f - distance * 0.3f).coerceIn(0.25f, 1f)
+                                val scale = (1f - distance * 0.07f).coerceIn(0.8f, 1f)
+                                scaleX = scale
+                                scaleY = scale
+                            }
+                            .clickable { scope.launch { listState.animateScrollToItem(index) } }
+                            .padding(horizontal = 36.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            label(index),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = if (isCentered) FontWeight.Bold else FontWeight.Normal,
+                            color = if (isCentered) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            formatDurationShort(total(index)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isCentered) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = { onPicked(weekCount - 1) }) { Text(stringResource(R.string.this_week)) }
+            Spacer(modifier = Modifier.weight(1f))
+            Button(onClick = { onPicked(centered) }) {
+                Text(stringResource(R.string.week_picker_go), modifier = Modifier.padding(horizontal = 12.dp))
+            }
         }
     }
 }
@@ -639,10 +847,10 @@ private fun WeekPage(weekStart: LocalDate, dailyTotals: Map<LocalDate, Long>, to
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Insights(summary: StatsSummary) {
+private fun Insights(summary: StatsSummary, emptyText: String) {
     if (summary.sessionCount == 0) {
         Text(
-            stringResource(R.string.insights_empty),
+            emptyText,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -674,7 +882,9 @@ private fun Insights(summary: StatsSummary) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
                                 value,
-                                style = MaterialTheme.typography.titleLarge,
+                                // Long values ("10 pm–11 pm", "Wednesday") step down a size
+                                // rather than getting cut off.
+                                style = if (value.length > 8) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,

@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -80,9 +81,10 @@ fun FocusRing(
     }
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        val wavePath = remember { Path() }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val p = progressProvider?.invoke()?.coerceIn(0f, 1f) ?: animatedProgress.value
-            drawRing(p, color, trackColor, ring, phase?.value ?: 0f)
+            drawRing(p, color, trackColor, ring, phase?.value ?: 0f, wavePath)
         }
         content()
     }
@@ -119,6 +121,8 @@ private fun DrawScope.drawRing(
     trackColor: Color,
     ring: RingSettings,
     phase: Float,
+    /** Reused between frames instead of allocating a new path each time. */
+    wavePath: Path? = null,
 ) {
     val strokePx = ring.thickness.dp.toPx()
     val amplitudePx = if (ring.style == RingStyle.WAVY) ring.waveAmplitude.dp.toPx() else 0f
@@ -201,22 +205,36 @@ private fun DrawScope.drawRing(
         }
 
         RingStyle.WAVY -> {
-            val path = Path()
+            // Rebuilt every frame while the wave animates, so it's kept cheap: one reused path,
+            // a point every 3° joined by smooth curves (through the midpoints) rather than a
+            // point every 1.5° joined by straight lines, and bevel joins — round joins on every
+            // one of those corners were most of the cost of drawing the ring on slower phones.
+            val path = wavePath ?: Path()
+            path.rewind()
             val startRad = -PI / 2
             val sweepRad = progressSweep / 180.0 * PI
-            // ~1.5° per segment keeps the wave smooth without being wasteful.
-            val steps = (progressSweep / 1.5f).toInt().coerceAtLeast(8)
+            val steps = (progressSweep / 3f).toInt().coerceAtLeast(6)
+            var prevX = 0f
+            var prevY = 0f
             for (i in 0..steps) {
                 val theta = startRad + sweepRad * i / steps
                 val r = radius + amplitudePx * sin(ring.waveCount * (theta - startRad) - phase).toFloat()
                 val x = center.x + r * cos(theta).toFloat()
                 val y = center.y + r * sin(theta).toFloat()
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                when (i) {
+                    0 -> path.moveTo(x, y)
+                    // Curve to the midpoint, using the previous point as the control point;
+                    // the last segment runs straight to the end point.
+                    steps -> { path.quadraticTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f); path.lineTo(x, y) }
+                    else -> if (i > 1) path.quadraticTo(prevX, prevY, (prevX + x) / 2f, (prevY + y) / 2f) else path.lineTo((prevX + x) / 2f, (prevY + y) / 2f)
+                }
+                prevX = x
+                prevY = y
             }
             drawPath(
                 path = path,
                 color = color,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Bevel),
             )
         }
     }

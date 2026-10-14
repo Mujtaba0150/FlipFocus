@@ -84,4 +84,62 @@ class StatsCalculatorTest {
         assertEquals(LocalDate.of(2026, 11, 2), StatsCalculator.weekStart(LocalDate.of(2026, 11, 8)))
         assertEquals(listOf(0L, 45L * 60, 0L, 0L, 0L, 0L, 10L * 60), week)
     }
+
+    private fun sessionAt(date: LocalDate, hour: Int, minute: Int, minutes: Long) =
+        SessionRecord(
+            id = 0,
+            startedAtEpochMillis = date.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli(),
+            focusedSeconds = minutes * 60,
+            pickupCount = 0,
+            category = work,
+            notes = null,
+        )
+
+    @Test
+    fun `hourly totals split a session across the hours it covers`() {
+        val sessions = listOf(
+            sessionAt(today, 9, 10, 20), // inside 9am
+            sessionAt(today, 10, 40, 90), // 10:40–12:10 → 20m, 60m, 10m
+            sessionAt(today.minusDays(1), 9, 0, 30), // another day: ignored
+        )
+        val hours = StatsCalculator.hourlyTotals(sessions, today, zone)
+        assertEquals(24, hours.size)
+        assertEquals(20L * 60, hours[9])
+        assertEquals(20L * 60, hours[10])
+        assertEquals(60L * 60, hours[11])
+        assertEquals(10L * 60, hours[12])
+        assertEquals((20L + 90L) * 60, hours.sum())
+    }
+
+    @Test
+    fun `hourly totals only count the selected day's part of a session crossing midnight`() {
+        val crossing = sessionAt(today.minusDays(1), 23, 30, 60) // 23:30–00:30
+        assertEquals(30L * 60, StatsCalculator.hourlyTotals(listOf(crossing), today, zone)[0])
+        assertEquals(30L * 60, StatsCalculator.hourlyTotals(listOf(crossing), today.minusDays(1), zone)[23])
+        assertEquals(30L * 60, StatsCalculator.hourlyTotals(listOf(crossing), today, zone).sum())
+    }
+
+    @Test
+    fun `month by day has one slot per day of the month`() {
+        val totals = mapOf(LocalDate.of(2026, 2, 1) to 60L, LocalDate.of(2026, 2, 28) to 120L, LocalDate.of(2026, 3, 1) to 999L)
+        val feb = StatsCalculator.monthByDay(totals, LocalDate.of(2026, 2, 1))
+        assertEquals(28, feb.size)
+        assertEquals(60L, feb.first())
+        assertEquals(120L, feb.last())
+        assertEquals(30, StatsCalculator.monthByDay(emptyMap(), LocalDate.of(2026, 11, 1)).size)
+        assertEquals(31, StatsCalculator.monthByDay(emptyMap(), LocalDate.of(2026, 12, 1)).size)
+    }
+
+    @Test
+    fun `period starts and counts`() {
+        assertEquals(today, StatsCalculator.periodStart(today, StatsPeriod.DAY))
+        assertEquals(LocalDate.of(2026, 11, 9), StatsCalculator.periodStart(today, StatsPeriod.WEEK))
+        assertEquals(LocalDate.of(2026, 11, 1), StatsCalculator.periodStart(today, StatsPeriod.MONTH))
+        assertEquals(LocalDate.of(2026, 12, 1), StatsCalculator.periodEnd(LocalDate.of(2026, 11, 1), StatsPeriod.MONTH))
+        val earliest = LocalDate.of(2026, 8, 14)
+        assertEquals(94, StatsCalculator.periodsBetween(earliest, today, StatsPeriod.DAY))
+        assertEquals(14, StatsCalculator.periodsBetween(earliest, today, StatsPeriod.WEEK))
+        assertEquals(4, StatsCalculator.periodsBetween(earliest, today, StatsPeriod.MONTH))
+        assertEquals(1, StatsCalculator.periodsBetween(today, today, StatsPeriod.MONTH))
+    }
 }

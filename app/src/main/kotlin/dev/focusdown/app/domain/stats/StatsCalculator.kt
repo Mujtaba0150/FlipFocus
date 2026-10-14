@@ -6,6 +6,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 data class HeatmapDay(val date: LocalDate, val seconds: Long, val isFuture: Boolean)
@@ -39,10 +40,83 @@ data class StatsSummary(
     }
 }
 
+/** The span a Stats snapshot covers. */
+enum class StatsPeriod { DAY, WEEK, MONTH }
+
 /** Turns raw session history into everything the Stats screen shows. Pure — no Android types. */
 object StatsCalculator {
 
-    const val HEATMAP_WEEKS = 17
+    /** First day of the [period] containing [date]: the day itself, its Monday, or the 1st. */
+    fun periodStart(date: LocalDate, period: StatsPeriod): LocalDate = when (period) {
+        StatsPeriod.DAY -> date
+        StatsPeriod.WEEK -> weekStart(date)
+        StatsPeriod.MONTH -> date.withDayOfMonth(1)
+    }
+
+    /** The day after the [period] starting [start] ends (exclusive). */
+    fun periodEnd(start: LocalDate, period: StatsPeriod): LocalDate = when (period) {
+        StatsPeriod.DAY -> start.plusDays(1)
+        StatsPeriod.WEEK -> start.plusWeeks(1)
+        StatsPeriod.MONTH -> start.plusMonths(1)
+    }
+
+    /** The [period] [offset] periods after (or, negative, before) the one starting [start]. */
+    fun shiftPeriod(start: LocalDate, period: StatsPeriod, offset: Long): LocalDate = when (period) {
+        StatsPeriod.DAY -> start.plusDays(offset)
+        StatsPeriod.WEEK -> start.plusWeeks(offset)
+        StatsPeriod.MONTH -> start.plusMonths(offset)
+    }
+
+    /** How many [period]s from the one containing [earliest] up to and including [current]'s. */
+    fun periodsBetween(earliest: LocalDate, current: LocalDate, period: StatsPeriod): Int {
+        val from = periodStart(earliest, period)
+        val to = periodStart(current, period)
+        val unit = when (period) {
+            StatsPeriod.DAY -> ChronoUnit.DAYS
+            StatsPeriod.WEEK -> ChronoUnit.WEEKS
+            StatsPeriod.MONTH -> ChronoUnit.MONTHS
+        }
+        return (unit.between(from, to).toInt() + 1).coerceAtLeast(1)
+    }
+
+    /** The sessions that started within [start] (inclusive) .. [endExclusive]. */
+    fun sessionsIn(sessions: List<SessionRecord>, start: LocalDate, endExclusive: LocalDate, zone: ZoneId): List<SessionRecord> {
+        val from = start.atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = endExclusive.atStartOfDay(zone).toInstant().toEpochMilli()
+        return sessions.filter { it.startedAtEpochMillis in from until to }
+    }
+
+    /**
+     * Focus seconds in each hour (0..23) of [day]. A session's focus is taken as running
+     * continuously from its start for its focused length — pauses aren't stored — and is
+     * split across every hour it covers, including into or out of [day] across midnight.
+     */
+    fun hourlyTotals(sessions: List<SessionRecord>, day: LocalDate, zone: ZoneId): List<Long> {
+        val totals = LongArray(24)
+        val dayStart = day.atStartOfDay(zone).toInstant().epochSecond
+        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().epochSecond
+        for (s in sessions) {
+            val start = s.startedAtEpochMillis / 1_000L
+            val end = start + s.focusedSeconds
+            var t = maxOf(start, dayStart)
+            val stop = minOf(end, dayEnd)
+            while (t < stop) {
+                val hour = Instant.ofEpochSecond(t).atZone(zone).hour
+                val nextHour = Instant.ofEpochSecond(t).atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1).toEpochSecond()
+                val sliceEnd = minOf(nextHour, stop)
+                totals[hour] += sliceEnd - t
+                t = sliceEnd
+            }
+        }
+        return totals.toList()
+    }
+
+    /** Totals for each day (1st..last) of the month starting [monthStart]. */
+    fun monthByDay(dailyTotals: Map<LocalDate, Long>, monthStart: LocalDate): List<Long> =
+        (0 until monthStart.lengthOfMonth()).map { dailyTotals[monthStart.plusDays(it.toLong())] ?: 0L }
+
+    /** A year, shown as two half-year strips on the Stats screen. */
+    const val HEATMAP_WEEKS = 52
 
     /** Focus seconds per calendar day — the basis for browsing any week's snapshot. */
     fun dailyTotals(sessions: List<SessionRecord>, zone: ZoneId): Map<LocalDate, Long> =

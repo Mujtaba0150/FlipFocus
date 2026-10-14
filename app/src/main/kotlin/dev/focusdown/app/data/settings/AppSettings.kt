@@ -2,6 +2,20 @@ package dev.focusdown.app.data.settings
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** How the Stats screen's consistency grid lays out its days. */
+enum class GridLayout {
+    /** The year as two strips of ~26 weeks, older half on top. */
+    HALF_YEAR,
+    /** Twelve small month calendars (Monday..Sunday columns), four to a row. */
+    MONTHS,
+    /** One row per month, one square per day of the month. */
+    YEAR_IN_PIXELS,
+    /** All 52 weeks side by side in one strip, GitHub style. */
+    YEAR_STRIP,
+    /** Only the last 17 weeks, with bigger squares. */
+    RECENT,
+}
+
 /** How the duration/progress ring is drawn. */
 enum class RingStyle { WAVY, SOLID, DASHED }
 
@@ -60,6 +74,7 @@ data class AppSettings(
     val seedColor: Int = DEFAULT_SEED_COLOR,
     val paletteStyle: PaletteStyleOption = PaletteStyleOption.TonalSpot,
     val ring: RingSettings = RingSettings(),
+    val gridLayout: GridLayout = GridLayout.HALF_YEAR,
 
     // Data
     /** Storage Access Framework tree URI that every completed session is backed up into. */

@@ -18,9 +18,13 @@ import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.data.settings.PaletteStyleOption
 import dev.focusdown.app.data.settings.RingSettings
 import dev.focusdown.app.data.settings.ThemeMode
+import dev.focusdown.app.data.settings.GridLayout
 
 /** Ring appearance, provided app-wide so every ring (home, session, settings preview) matches. */
 val LocalRingSettings = staticCompositionLocalOf { RingSettings() }
+
+/** The consistency grid's layout, provided app-wide like the ring (Stats, settings preview). */
+val LocalGridLayout = staticCompositionLocalOf { GridLayout.HALF_YEAR }
 
 /** True when Material You (wallpaper-based) colours can be used on this device. */
 val supportsDynamicColor: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -52,7 +56,7 @@ fun FaceDownOssTheme(
         if (pureBlack) base.toPureBlack() else base
     }
 
-    CompositionLocalProvider(LocalRingSettings provides settings.ring) {
+    CompositionLocalProvider(LocalRingSettings provides settings.ring, LocalGridLayout provides settings.gridLayout) {
         MaterialTheme(colorScheme = colorScheme, content = content)
     }
 }

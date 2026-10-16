@@ -125,10 +125,27 @@ import dev.focusdown.app.ui.components.spotlightTarget
 import androidx.compose.material.icons.filled.ScreenLockPortrait
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import dev.focusdown.app.data.settings.GridLayout
+import dev.focusdown.app.ui.stats.ConsistencyGrid
+import dev.focusdown.app.domain.stats.StatsCalculator
+import dev.focusdown.app.domain.model.SessionRecord
+import androidx.compose.material.icons.filled.GridView
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 
-private enum class SettingsPage { MAIN, TIMER, DURATIONS, CATEGORIES, APPEARANCE, DATA, CREDITS }
+private enum class SettingsPage(val parent: SettingsPage? = null) {
+    MAIN,
+    TIMER(MAIN),
+    DURATIONS(MAIN),
+    CATEGORIES(MAIN),
+    APPEARANCE(MAIN),
+    APPEARANCE_THEME(APPEARANCE),
+    APPEARANCE_ACCENT(APPEARANCE),
+    APPEARANCE_RING(APPEARANCE),
+    APPEARANCE_GRID(APPEARANCE),
+    DATA(MAIN),
+    CREDITS(MAIN),
+}
 
 @Composable
 fun SettingsRoute(
@@ -139,13 +156,21 @@ fun SettingsRoute(
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     val current = settings ?: return
 
-    BackHandler(enabled = page != SettingsPage.MAIN) { page = SettingsPage.MAIN }
+    // Back goes up one level: an Appearance page returns to the Appearance menu.
+    BackHandler(enabled = page != SettingsPage.MAIN) { page = page.parent ?: SettingsPage.MAIN }
 
-    val back = { page = SettingsPage.MAIN }
+    val back = { page = page.parent ?: SettingsPage.MAIN }
 
-    // Appearance manages its own scrolling so its live preview can stay pinned on screen.
-    if (page == SettingsPage.APPEARANCE) {
-        AppearancePage(current, viewModel, back, modifier)
+    // Each Appearance page manages its own scrolling so its live preview can stay pinned.
+    val appearanceTab = when (page) {
+        SettingsPage.APPEARANCE_THEME -> AppearanceTab.THEME
+        SettingsPage.APPEARANCE_ACCENT -> AppearanceTab.COLOURS
+        SettingsPage.APPEARANCE_RING -> AppearanceTab.RING
+        SettingsPage.APPEARANCE_GRID -> AppearanceTab.GRID
+        else -> null
+    }
+    if (appearanceTab != null) {
+        AppearancePage(current, viewModel, appearanceTab, back, modifier)
         return
     }
 
@@ -162,7 +187,20 @@ fun SettingsRoute(
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
                 SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
                 SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
-                SettingsPage.APPEARANCE -> Unit // handled above
+                SettingsPage.APPEARANCE -> AppearanceMenu(
+                    viewModel = viewModel,
+                    onOpen = { tab ->
+                        page = when (tab) {
+                            AppearanceTab.THEME -> SettingsPage.APPEARANCE_THEME
+                            AppearanceTab.COLOURS -> SettingsPage.APPEARANCE_ACCENT
+                            AppearanceTab.RING -> SettingsPage.APPEARANCE_RING
+                            AppearanceTab.GRID -> SettingsPage.APPEARANCE_GRID
+                        }
+                    },
+                    onBack = back,
+                )
+                SettingsPage.APPEARANCE_THEME, SettingsPage.APPEARANCE_ACCENT,
+                SettingsPage.APPEARANCE_RING, SettingsPage.APPEARANCE_GRID -> Unit // handled above
                 SettingsPage.DATA -> DataPage(current, viewModel, back)
                 SettingsPage.CREDITS -> CreditsPage(back)
             }
@@ -370,10 +408,47 @@ private fun Context.toneTitle(uri: String?): String {
 
 // ---- Appearance -------------------------------------------------------------------------
 
-private enum class AppearanceTab(@StringRes val label: Int, val icon: ImageVector) {
-    THEME(R.string.tab_theme, Icons.Filled.DarkMode),
-    COLOURS(R.string.tab_colours, Icons.Filled.Palette),
-    RING(R.string.tab_ring, Icons.Filled.AllInclusive),
+private enum class AppearanceTab(@StringRes val label: Int, @StringRes val subtitle: Int, val icon: ImageVector) {
+    THEME(R.string.tab_theme, R.string.appearance_theme_subtitle, Icons.Filled.DarkMode),
+    COLOURS(R.string.tab_accent, R.string.appearance_accent_subtitle, Icons.Filled.Palette),
+    RING(R.string.tab_ring, R.string.appearance_ring_subtitle, Icons.Filled.AllInclusive),
+    GRID(R.string.tab_grid, R.string.appearance_grid_subtitle, Icons.Filled.GridView),
+}
+
+/** Settings → Appearance: one row per part of the look, and a reset for all of it. */
+@Composable
+private fun AppearanceMenu(viewModel: SettingsViewModel, onOpen: (AppearanceTab) -> Unit, onBack: () -> Unit) {
+    var confirmReset by remember { mutableStateOf(false) }
+    Column {
+        SubPageHeader(stringResource(R.string.appearance), stringResource(R.string.tab_settings), onBack)
+        SettingsGroup {
+            AppearanceTab.entries.forEach { tab ->
+                SettingsRow(tab.icon, stringResource(tab.label), stringResource(tab.subtitle), onClick = { onOpen(tab) })
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        SettingsGroup {
+            SettingsRow(
+                Icons.Filled.Restore,
+                stringResource(R.string.reset_appearance),
+                onClick = { confirmReset = true },
+            )
+        }
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text(stringResource(R.string.reset_appearance_title)) },
+            text = { Text(stringResource(R.string.reset_appearance_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReset = false
+                    viewModel.resetAppearance()
+                }) { Text(stringResource(R.string.reset)) }
+            },
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
 }
 
 /**
@@ -385,11 +460,10 @@ private enum class AppearanceTab(@StringRes val label: Int, val icon: ImageVecto
 private fun AppearancePage(
     settings: AppSettings,
     viewModel: SettingsViewModel,
+    tab: AppearanceTab,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var tab by rememberSaveable { mutableStateOf(AppearanceTab.THEME) }
-    var confirmReset by remember { mutableStateOf(false) }
     // Sliders reshape this draft live while dragging (only saved on release), and the preview
     // draws from it — so the ring visibly changes under your finger.
     var ringDraft by remember(settings.ring) { mutableStateOf(settings.ring) }
@@ -409,56 +483,102 @@ private fun AppearancePage(
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Text(
-                stringResource(R.string.appearance),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Black,
-                fontStyle = FontStyle.Italic,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { confirmReset = true }) {
-                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.reset))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(tab.label),
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Black,
+                    fontStyle = FontStyle.Italic,
+                )
+                Text(stringResource(R.string.appearance), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        CompositionLocalProvider(LocalRingSettings provides ringDraft) { AppearancePreview() }
+        if (tab == AppearanceTab.GRID) {
+            GridPreview(settings.gridLayout)
+        } else {
+            CompositionLocalProvider(LocalRingSettings provides ringDraft) { AppearancePreview() }
+        }
+        Spacer(modifier = Modifier.height(8.dp))
 
-        Spacer(modifier = Modifier.height(12.dp))
-        PillTabs(selected = tab, ringStyle = ringDraft.style, onSelect = { tab = it })
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // One scroll state per tab, so switching tabs starts each at its own position
-        // instead of inheriting the previous tab's offset.
-        val scrollStates = AppearanceTab.entries.associateWith { rememberScrollState() }
         Column(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(scrollStates.getValue(tab))
+                .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
             when (tab) {
                 AppearanceTab.THEME -> ThemeTab(settings, viewModel)
                 AppearanceTab.COLOURS -> ColoursTab(settings, viewModel)
                 AppearanceTab.RING -> RingTab(ringDraft, viewModel, onDraft = { change -> ringDraft = change(ringDraft) })
+                AppearanceTab.GRID -> GridTab(settings, viewModel)
             }
         }
     }
+}
 
-    if (confirmReset) {
-        AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text(stringResource(R.string.reset_appearance_title)) },
-            text = { Text(stringResource(R.string.reset_appearance_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmReset = false
-                    viewModel.resetAppearance()
-                }) { Text(stringResource(R.string.reset)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.cancel)) } },
-        )
+/** The consistency grid in the chosen layout, filled with a year of made-up sessions. */
+@Composable
+private fun GridPreview(layout: GridLayout) {
+    val weeks = remember {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now()
+        val random = java.util.Random(7)
+        val sample = (0 until 364).mapNotNull { back ->
+            val day = today.minusDays(back.toLong())
+            // Busier weekdays, the odd quiet day, and a habit that grows towards today.
+            val chance = (if (day.dayOfWeek.value >= 6) 0.55 else 0.85) - back / 1200.0
+            if (random.nextDouble() > chance) return@mapNotNull null
+            SessionRecord(
+                id = back.toLong(),
+                startedAtEpochMillis = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(),
+                focusedSeconds = (20 + random.nextInt(200)) * 60L,
+                pickupCount = 0,
+                category = null,
+                notes = null,
+            )
+        }
+        StatsCalculator.calculate(sample, today, zone).heatmapWeeks
+    }
+    Surface(
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(stringResource(R.string.consistency_grid), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(12.dp))
+            ConsistencyGrid(weeks, layout)
+        }
+    }
+}
+
+@Composable
+private fun GridTab(settings: AppSettings, viewModel: SettingsViewModel) {
+    SectionLabel(stringResource(R.string.grid_layout))
+    SettingsGroup {
+        listOf(
+            Triple(GridLayout.HALF_YEAR, R.string.grid_half_year, R.string.grid_half_year_body),
+            Triple(GridLayout.MONTHS, R.string.grid_months, R.string.grid_months_body),
+            Triple(GridLayout.YEAR_IN_PIXELS, R.string.grid_year_in_pixels, R.string.grid_year_in_pixels_body),
+            Triple(GridLayout.YEAR_STRIP, R.string.grid_year_strip, R.string.grid_year_strip_body),
+            Triple(GridLayout.RECENT, R.string.grid_recent, R.string.grid_recent_body),
+        ).forEach { (layout, title, body) ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.update { it.copy(gridLayout = layout) } }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = settings.gridLayout == layout, onClick = null)
+                Spacer(modifier = Modifier.width(16.dp))
+                Column {
+                    Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
+                    Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
 
@@ -507,41 +627,6 @@ private fun AppearancePreview() {
                                 .background(color)
                                 .border(1.dp, scheme.outlineVariant, CircleShape),
                         )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PillTabs(selected: AppearanceTab, ringStyle: RingStyle, onSelect: (AppearanceTab) -> Unit) {
-    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(4.dp)) {
-            AppearanceTab.entries.forEach { tab ->
-                val isSelected = tab == selected
-                Surface(
-                    onClick = { onSelect(tab) },
-                    shape = CircleShape,
-                    color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-                    contentColor = if (isSelected) {
-                        MaterialTheme.colorScheme.onSecondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                ) {
-                    Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        if (tab == AppearanceTab.RING) {
-                            // The Ring tab's icon is a circle drawn in the currently selected style.
-                            RingStyleIcon(style = ringStyle, color = LocalContentColor.current, modifier = Modifier.size(20.dp))
-                        } else {
-                            Icon(tab.icon, contentDescription = null, modifier = Modifier.size(18.dp))
-                        }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(tab.label), style = MaterialTheme.typography.labelLarge, maxLines = 1)
                     }
                 }
             }

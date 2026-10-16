@@ -45,6 +45,7 @@ class SettingsRepository(context: Context) {
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
+            gridLayout = enumOrDefault(this[Keys.GRID_LAYOUT], defaults.gridLayout),
             pureBlack = this[Keys.PURE_BLACK] ?: defaults.pureBlack,
             useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
             seedColor = this[Keys.SEED_COLOR] ?: defaults.seedColor,
@@ -73,6 +74,7 @@ class SettingsRepository(context: Context) {
         this[Keys.NO_PAUSE] = s.noPauseEnabled
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
         this[Keys.THEME_MODE] = s.themeMode.name
+        this[Keys.GRID_LAYOUT] = s.gridLayout.name
         this[Keys.PURE_BLACK] = s.pureBlack
         this[Keys.DYNAMIC_COLOR] = s.useDynamicColor
         this[Keys.SEED_COLOR] = s.seedColor
@@ -108,6 +110,7 @@ class SettingsRepository(context: Context) {
         val NO_PAUSE = booleanPreferencesKey("no_pause_enabled")
         val LOCK_SCREEN = booleanPreferencesKey("lock_screen_view")
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val GRID_LAYOUT = stringPreferencesKey("grid_layout")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val SEED_COLOR = intPreferencesKey("seed_color")

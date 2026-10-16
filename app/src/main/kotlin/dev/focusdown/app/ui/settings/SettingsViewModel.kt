@@ -93,6 +93,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             seedColor = defaults.seedColor,
             paletteStyle = defaults.paletteStyle,
             ring = defaults.ring,
+            gridLayout = defaults.gridLayout,
         )
     }
 

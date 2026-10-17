@@ -130,6 +130,8 @@ import dev.focusdown.app.ui.stats.ConsistencyGrid
 import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.domain.model.SessionRecord
 import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Flag
+import dev.focusdown.app.ui.theme.LocalSeedToColor
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 
@@ -553,16 +555,17 @@ private fun GridPreview(layout: GridLayout) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GridTab(settings: AppSettings, viewModel: SettingsViewModel) {
     SectionLabel(stringResource(R.string.grid_layout))
     SettingsGroup {
         listOf(
-            Triple(GridLayout.HALF_YEAR, R.string.grid_half_year, R.string.grid_half_year_body),
+            Triple(GridLayout.RECENT, R.string.grid_recent, R.string.grid_recent_body),
             Triple(GridLayout.MONTHS, R.string.grid_months, R.string.grid_months_body),
+            Triple(GridLayout.HALF_YEAR, R.string.grid_half_year, R.string.grid_half_year_body),
             Triple(GridLayout.YEAR_IN_PIXELS, R.string.grid_year_in_pixels, R.string.grid_year_in_pixels_body),
             Triple(GridLayout.YEAR_STRIP, R.string.grid_year_strip, R.string.grid_year_strip_body),
-            Triple(GridLayout.RECENT, R.string.grid_recent, R.string.grid_recent_body),
         ).forEach { (layout, title, body) ->
             Row(
                 modifier = Modifier
@@ -578,6 +581,56 @@ private fun GridTab(settings: AppSettings, viewModel: SettingsViewModel) {
                     Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+    }
+
+    // Marking month starts suits the layouts whose columns are weeks; the month calendars and
+    // year in pixels already show where each month begins.
+    if (settings.gridLayout in setOf(GridLayout.HALF_YEAR, GridLayout.YEAR_STRIP, GridLayout.RECENT)) {
+        Spacer(modifier = Modifier.height(16.dp))
+        SectionLabel(stringResource(R.string.month_starts))
+        SettingsGroup {
+            SwitchRow(
+                Icons.Filled.Flag,
+                stringResource(R.string.mark_month_starts),
+                stringResource(R.string.mark_month_starts_subtitle),
+                settings.markMonthStarts,
+            ) { on -> viewModel.update { it.copy(markMonthStarts = on) } }
+        }
+        if (settings.markMonthStarts) {
+            Spacer(modifier = Modifier.height(16.dp))
+            val themeColour = MaterialTheme.colorScheme.tertiary
+            // Swatches show each colour as it will actually look: through your palette style.
+            val seedToColor = LocalSeedToColor.current
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                maxItemsInEachRow = 4,
+            ) {
+                // The first swatch follows the theme; the rest are fixed colours.
+                ColorSwatch(themeColour, selected = settings.monthStartColor == null, enabled = true) {
+                    viewModel.update { it.copy(monthStartColor = null) }
+                }
+                AppSettings.PRESET_SEED_COLORS.drop(1).forEach { argb ->
+                    ColorSwatch(seedToColor(argb), selected = settings.monthStartColor == argb, enabled = true) {
+                        viewModel.update { it.copy(monthStartColor = argb) }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.month_start_colour_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(stringResource(R.string.custom_hue), style = MaterialTheme.typography.titleSmall)
+            HueSlider(
+                seedColor = settings.monthStartColor ?: themeColour.toArgb(),
+                enabled = true,
+                onHuePicked = { argb -> viewModel.update { it.copy(monthStartColor = argb) } },
+            )
         }
     }
 }

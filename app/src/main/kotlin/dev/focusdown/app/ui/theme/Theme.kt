@@ -24,7 +24,17 @@ import dev.focusdown.app.data.settings.GridLayout
 val LocalRingSettings = staticCompositionLocalOf { RingSettings() }
 
 /** The consistency grid's layout, provided app-wide like the ring (Stats, settings preview). */
-val LocalGridLayout = staticCompositionLocalOf { GridLayout.HALF_YEAR }
+val LocalGridLayout = staticCompositionLocalOf { GridLayout.RECENT }
+
+/** Colour that rings the 1st of each month in the consistency grid, or null when that's off. */
+val LocalMonthStartColor = staticCompositionLocalOf<Color?> { null }
+
+/**
+ * Turns a seed colour (a preset or a picked hue) into the colour it actually becomes as an
+ * accent — through the chosen palette style and light/dark theme — so a colour picked for
+ * something else (like the month-start ring) matches the way the accent itself is made.
+ */
+val LocalSeedToColor = staticCompositionLocalOf<(Int) -> Color> { { Color(it) } }
 
 /** True when Material You (wallpaper-based) colours can be used on this device. */
 val supportsDynamicColor: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
@@ -57,7 +67,32 @@ fun FaceDownOssTheme(
     }
 
     CompositionLocalProvider(LocalRingSettings provides settings.ring, LocalGridLayout provides settings.gridLayout) {
-        MaterialTheme(colorScheme = colorScheme, content = content)
+        val seedToColor = remember(darkTheme, pureBlack, settings.paletteStyle) {
+            val cache = HashMap<Int, Color>()
+            val convert: (Int) -> Color = { seed ->
+                cache.getOrPut(seed) {
+                    dynamicColorScheme(
+                        seedColor = Color(seed),
+                        isDark = darkTheme,
+                        isAmoled = pureBlack,
+                        style = settings.paletteStyle.toKolor(),
+                    ).primary
+                }
+            }
+            convert
+        }
+        MaterialTheme(colorScheme = colorScheme) {
+            val monthStart = if (settings.markMonthStarts) {
+                settings.monthStartColor?.let(seedToColor) ?: colorScheme.tertiary
+            } else {
+                null
+            }
+            CompositionLocalProvider(
+                LocalMonthStartColor provides monthStart,
+                LocalSeedToColor provides seedToColor,
+                content = content,
+            )
+        }
     }
 }
 

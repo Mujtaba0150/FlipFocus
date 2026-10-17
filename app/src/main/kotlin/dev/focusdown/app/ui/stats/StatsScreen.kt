@@ -145,6 +145,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import dev.focusdown.app.ui.theme.LocalMonthStartColor
 
 @Composable
 fun StatsRoute(
@@ -666,6 +667,8 @@ private fun HeatmapStrip(
     colorOf: (HeatmapDay) -> Color,
     selected: HeatmapDay?,
     selectedOutline: Color,
+    /** When set, the 1st of each month gets a ring in this colour. */
+    monthStart: Color?,
     onSelect: (HeatmapDay) -> Unit,
 ) {
     // Enough columns between labels for a short month name to fit ("Sept").
@@ -710,6 +713,17 @@ private fun HeatmapStrip(
                 if (!day.isFuture) {
                     val topLeft = Offset(column * stride, row * stride)
                     drawRoundRect(colorOf(day), topLeft, Size(cellPx, cellPx), corner)
+                    if (monthStart != null && day.date.dayOfMonth == 1) {
+                        // A ring just inside the square, so its focus shading still shows.
+                        val ring = maxOf(1.dp.toPx(), cellPx * 0.16f)
+                        drawRoundRect(
+                            monthStart,
+                            Offset(topLeft.x + ring / 2f, topLeft.y + ring / 2f),
+                            Size(cellPx - ring, cellPx - ring),
+                            corner,
+                            style = Stroke(width = ring),
+                        )
+                    }
                     if (day == selected) {
                         drawRoundRect(selectedOutline, topLeft, Size(cellPx, cellPx), corner, style = Stroke(width = 1.5.dp.toPx()))
                     }
@@ -745,13 +759,18 @@ private const val RECENT_WEEKS = 17
  * there, with sample data, as the live preview.
  */
 @Composable
-internal fun ConsistencyGrid(weeks: List<List<HeatmapDay>>, layout: GridLayout = LocalGridLayout.current) {
+internal fun ConsistencyGrid(
+    weeks: List<List<HeatmapDay>>,
+    layout: GridLayout = LocalGridLayout.current,
+    monthStart: Color? = LocalMonthStartColor.current,
+) {
     val shown = remember(weeks, layout) { if (layout == GridLayout.RECENT) weeks.takeLast(RECENT_WEEKS) else weeks }
     val maxSeconds = shown.flatten().maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: 1
     val empty = MaterialTheme.colorScheme.surfaceContainerHighest
     val accent = MaterialTheme.colorScheme.primary
     val levels = listOf(empty, accent.copy(alpha = 0.3f), accent.copy(alpha = 0.5f), accent.copy(alpha = 0.75f), accent)
-    var selected by remember { mutableStateOf<HeatmapDay?>(null) }
+    // Cleared when the layout changes, since the picked day may not be in the new one.
+    var selected by remember(layout) { mutableStateOf<HeatmapDay?>(null) }
     val outline = MaterialTheme.colorScheme.onSurface
 
     fun levelOf(seconds: Long): Int = if (seconds <= 0) 0 else ceil(4.0 * seconds / maxSeconds).toInt().coerceIn(1, 4)
@@ -767,14 +786,14 @@ internal fun ConsistencyGrid(weeks: List<List<HeatmapDay>>, layout: GridLayout =
                 val cell = (maxWidth - gap * (columns - 1)) / columns
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     strips.forEach { strip ->
-                        HeatmapStrip(strip, cell, gap, colorOf, selected, outline, onSelect = { selected = it })
+                        HeatmapStrip(strip, cell, gap, colorOf, selected, outline, monthStart, onSelect = { selected = it })
                     }
                 }
             }
             GridLayout.YEAR_STRIP, GridLayout.RECENT -> {
                 val gap = if (layout == GridLayout.RECENT) 4.dp else 1.dp
                 val cell = (maxWidth - gap * (shown.size - 1)) / shown.size
-                HeatmapStrip(shown, cell, gap, colorOf, selected, outline, onSelect = { selected = it })
+                HeatmapStrip(shown, cell, gap, colorOf, selected, outline, monthStart, onSelect = { selected = it })
             }
             GridLayout.YEAR_IN_PIXELS -> YearInPixels(shown, maxWidth, colorOf, selected, outline, onSelect = { selected = it })
             GridLayout.MONTHS -> MonthCalendars(shown, maxWidth, colorOf, selected, outline, onSelect = { selected = it })

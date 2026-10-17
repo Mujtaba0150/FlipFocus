@@ -46,6 +46,8 @@ class SettingsRepository(context: Context) {
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
             gridLayout = enumOrDefault(this[Keys.GRID_LAYOUT], defaults.gridLayout),
+            markMonthStarts = this[Keys.MARK_MONTH_STARTS] ?: defaults.markMonthStarts,
+            monthStartColor = this[Keys.MONTH_START_COLOR],
             pureBlack = this[Keys.PURE_BLACK] ?: defaults.pureBlack,
             useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
             seedColor = this[Keys.SEED_COLOR] ?: defaults.seedColor,
@@ -75,6 +77,8 @@ class SettingsRepository(context: Context) {
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
         this[Keys.THEME_MODE] = s.themeMode.name
         this[Keys.GRID_LAYOUT] = s.gridLayout.name
+        this[Keys.MARK_MONTH_STARTS] = s.markMonthStarts
+        s.monthStartColor?.let { this[Keys.MONTH_START_COLOR] = it } ?: remove(Keys.MONTH_START_COLOR)
         this[Keys.PURE_BLACK] = s.pureBlack
         this[Keys.DYNAMIC_COLOR] = s.useDynamicColor
         this[Keys.SEED_COLOR] = s.seedColor
@@ -111,6 +115,8 @@ class SettingsRepository(context: Context) {
         val LOCK_SCREEN = booleanPreferencesKey("lock_screen_view")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val GRID_LAYOUT = stringPreferencesKey("grid_layout")
+        val MARK_MONTH_STARTS = booleanPreferencesKey("mark_month_starts")
+        val MONTH_START_COLOR = intPreferencesKey("month_start_color")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val SEED_COLOR = intPreferencesKey("seed_color")

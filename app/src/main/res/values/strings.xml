@@ -277,6 +277,10 @@
     <string name="grid_year_strip">One strip</string>
     <string name="grid_year_strip_body">All 52 weeks in a single row, GitHub style. Small squares.</string>
     <string name="grid_recent">Recent</string>
+    <string name="month_starts">Month starts</string>
+    <string name="mark_month_starts">Mark the 1st of each month</string>
+    <string name="mark_month_starts_subtitle">A ring in your chosen colour around the first day of every month</string>
+    <string name="month_start_colour_hint">The first colour follows your theme.</string>
     <string name="grid_recent_body">Just the last 4 months, with bigger squares</string>
     <string name="mode">Mode</string>
     <string name="theme_mode_system">System</string>

@@ -94,6 +94,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             paletteStyle = defaults.paletteStyle,
             ring = defaults.ring,
             gridLayout = defaults.gridLayout,
+            markMonthStarts = defaults.markMonthStarts,
+            monthStartColor = defaults.monthStartColor,
         )
     }
 

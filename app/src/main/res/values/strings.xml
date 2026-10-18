@@ -133,6 +133,14 @@
     <string name="total_focus">Total focus</string>
     <string name="consistency_grid">Consistency grid</string>
     <string name="tap_day_hint">Tap a day for details</string>
+    <string name="focused_amount">%1$s focused</string>
+    <string name="no_focus_that_day">No focus this day</string>
+    <string name="open_day">Open this day</string>
+    <string name="mini_session">session</string>
+    <string name="mini_sessions">sessions</string>
+    <string name="mini_longest">longest</string>
+    <string name="mini_pickups">pickups</string>
+    <string name="day_span">%1$s – %2$s</string>
     <string name="day_detail">%1$s: %2$s</string>
     <string name="less">Less</string>
     <string name="more">More</string>

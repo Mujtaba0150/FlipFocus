@@ -522,7 +522,7 @@ private fun AppearancePage(
 /** The consistency grid in the chosen layout, filled with a year of made-up sessions. */
 @Composable
 private fun GridPreview(layout: GridLayout) {
-    val weeks = remember {
+    val sample = remember {
         val zone = java.time.ZoneId.systemDefault()
         val today = java.time.LocalDate.now()
         val random = java.util.Random(7)
@@ -540,8 +540,9 @@ private fun GridPreview(layout: GridLayout) {
                 notes = null,
             )
         }
-        StatsCalculator.calculate(sample, today, zone).heatmapWeeks
+        sample to StatsCalculator.calculate(sample, today, zone).heatmapWeeks
     }
+    val (sessions, weeks) = sample
     Surface(
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -550,7 +551,7 @@ private fun GridPreview(layout: GridLayout) {
         Column(modifier = Modifier.padding(20.dp)) {
             Text(stringResource(R.string.consistency_grid), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(modifier = Modifier.height(12.dp))
-            ConsistencyGrid(weeks, layout)
+            ConsistencyGrid(weeks, sessions, layout)
         }
     }
 }

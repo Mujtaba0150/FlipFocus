@@ -146,6 +146,18 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import dev.focusdown.app.ui.theme.LocalMonthStartColor
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material3.FilledTonalIconButton
 
 @Composable
 fun StatsRoute(
@@ -255,6 +267,9 @@ private fun StatsOverview(
         StatsCalculator.sessionsIn(sessions, shownStart, StatsCalculator.periodEnd(shownStart, period), zone)
     }
     val periodSummary = remember(periodSessions) { StatsCalculator.calculate(periodSessions, today, zone) }
+    // A day opened from the consistency grid, for the snapshot to jump to.
+    var jumpTo by remember { mutableStateOf<LocalDate?>(null) }
+    val scope = rememberCoroutineScope()
 
     // A plain scrolling column rather than a lazy list: the page is a dozen fixed items, and a
     // lazy list threw away each card scrolled off screen and rebuilt it (and its cached
@@ -330,7 +345,19 @@ private fun StatsOverview(
 
         run {
             Box(modifier = Modifier.anchor("grid").spotlightTarget("stats.grid")) {
-                StatsCard(title = stringResource(R.string.consistency_grid)) { ConsistencyGrid(summary.heatmapWeeks) }
+                StatsCard(title = stringResource(R.string.consistency_grid)) {
+                    ConsistencyGrid(
+                        summary.heatmapWeeks,
+                        sessions,
+                        // Show that day in the snapshot below, and scroll down to it.
+                        onOpenDay = { date ->
+                            periodName = StatsPeriod.DAY.name
+                            shownStartDay = date.toEpochDay()
+                            jumpTo = date
+                            scope.launch { scrollState.animateScrollTo(anchors["weekly"] ?: 0, tween(550, easing = FastOutSlowInEasing)) }
+                        },
+                    )
+                }
             }
         }
 
@@ -343,7 +370,14 @@ private fun StatsOverview(
                         shownStartDay = StatsCalculator.periodStart(today, picked).toEpochDay()
                     }
                     Spacer(modifier = Modifier.height(12.dp))
-                    PeriodSnapshot(period, dailyTotals, sessions, onShown = { shownStartDay = it.toEpochDay() })
+                    PeriodSnapshot(
+                        period,
+                        dailyTotals,
+                        sessions,
+                        onShown = { shownStartDay = it.toEpochDay() },
+                        jumpTo = jumpTo,
+                        onJumped = { jumpTo = null },
+                    )
                 }
                 Spacer(modifier = Modifier.height(20.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -488,11 +522,12 @@ private fun YearInPixels(
     colorOf: (HeatmapDay) -> Color,
     selected: HeatmapDay?,
     selectedOutline: Color,
-    onSelect: (HeatmapDay) -> Unit,
+    onSelect: SquareTapped,
 ) {
     val today = remember { LocalDate.now() }
     val byDate = remember(weeks) { weeks.flatten().associateBy { it.date } }
     val months = remember(today) { (11 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) } }
+    val canvas = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val gap = 2.dp
     val cellWidth = (width - LABEL_WIDTH - gap * 30) / 31
     val cellHeight = cellWidth
@@ -539,15 +574,20 @@ private fun YearInPixels(
             modifier = Modifier
                 .weight(1f)
                 .height(rowHeight * months.size)
+                .onGloballyPositioned { canvas[0] = it }
                 .pointerInput(months, byDate) {
                     detectTapGestures { pos ->
-                        val column = (pos.x / (cellWidth + gap).toPx()).toInt()
-                        val row = (pos.y / rowHeight.toPx()).toInt()
+                        val strideX = (cellWidth + gap).toPx()
+                        val strideY = rowHeight.toPx()
+                        val column = (pos.x / strideX).toInt()
+                        val row = (pos.y / strideY).toInt()
                         val month = months.getOrNull(row) ?: return@detectTapGestures
                         if (column >= month.lengthOfMonth()) return@detectTapGestures
                         val date = month.plusDays(column.toLong())
                         val day = byDate[date] ?: HeatmapDay(date, 0, date.isAfter(today))
-                        if (!day.isFuture) onSelect(day)
+                        val top = row * strideY + (strideY - cellHeight.toPx()) / 2f
+                        val square = Rect(column * strideX, top, column * strideX + cellWidth.toPx(), top + cellHeight.toPx())
+                        if (!day.isFuture) canvas[0]?.let { onSelect(day, it, square) }
                     }
                 },
         ) {
@@ -585,7 +625,7 @@ private fun MonthCalendars(
     colorOf: (HeatmapDay) -> Color,
     selected: HeatmapDay?,
     selectedOutline: Color,
-    onSelect: (HeatmapDay) -> Unit,
+    onSelect: SquareTapped,
 ) {
     val today = remember { LocalDate.now() }
     val byDate = remember(weeks) { weeks.flatten().associateBy { it.date } }
@@ -616,11 +656,13 @@ private fun MonthCalendars(
                             softWrap = false,
                         )
                         Spacer(modifier = Modifier.height(3.dp))
+                        val canvas = remember(month) { arrayOfNulls<LayoutCoordinates>(1) }
                         Canvas(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 // Always six week rows tall, so the calendars in a row line up.
                                 .height(cell * 6 + gap * 5)
+                                .onGloballyPositioned { canvas[0] = it }
                                 .pointerInput(month, byDate) {
                                     detectTapGestures { pos ->
                                         val stride = (cell + gap).toPx()
@@ -628,7 +670,9 @@ private fun MonthCalendars(
                                         if (index !in 0 until month.lengthOfMonth()) return@detectTapGestures
                                         val date = month.plusDays(index.toLong())
                                         if (date.isAfter(today)) return@detectTapGestures
-                                        onSelect(byDate[date] ?: HeatmapDay(date, 0, false))
+                                        val slot = index + lead
+                                        val square = Rect(Offset((slot % 7) * stride, (slot / 7) * stride), Size(cell.toPx(), cell.toPx()))
+                                        canvas[0]?.let { onSelect(byDate[date] ?: HeatmapDay(date, 0, false), it, square) }
                                     }
                                 },
                         ) {
@@ -669,8 +713,9 @@ private fun HeatmapStrip(
     selectedOutline: Color,
     /** When set, the 1st of each month gets a ring in this colour. */
     monthStart: Color?,
-    onSelect: (HeatmapDay) -> Unit,
+    onSelect: SquareTapped,
 ) {
+    val canvas = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // Enough columns between labels for a short month name to fit ("Sept").
     val minGap = ceil(LABEL_WIDTH.value / (cell + gap).value).toInt().coerceAtLeast(2)
     val labelColumns = remember(weeks, minGap) { monthLabelColumns(weeks, minGap) }
@@ -696,12 +741,16 @@ private fun HeatmapStrip(
         modifier = Modifier
             .fillMaxWidth()
             .height(cell * rows + gap * (rows - 1).coerceAtLeast(0))
+            .onGloballyPositioned { canvas[0] = it }
             .pointerInput(weeks) {
                 detectTapGestures { pos ->
                     // Squares are small, so a tap anywhere in a square's slot (gap included) counts.
                     val stride = (cell + gap).toPx()
-                    val day = weeks.getOrNull((pos.x / stride).toInt())?.getOrNull((pos.y / stride).toInt())
-                    if (day != null && !day.isFuture) onSelect(day)
+                    val column = (pos.x / stride).toInt()
+                    val row = (pos.y / stride).toInt()
+                    val day = weeks.getOrNull(column)?.getOrNull(row)
+                    val square = Rect(Offset(column * stride, row * stride), Size(cell.toPx(), cell.toPx()))
+                    if (day != null && !day.isFuture) canvas[0]?.let { onSelect(day, it, square) }
                 }
             },
     ) {
@@ -751,6 +800,168 @@ private fun monthLabelColumns(weeks: List<List<HeatmapDay>>, minGap: Int): Set<I
     return kept.filter { it < weeks.size - 1 }.toSet()
 }
 
+/** A grid square was tapped: the day, the canvas it's drawn on, and its square in that canvas. */
+private typealias SquareTapped = (HeatmapDay, LayoutCoordinates, Rect) -> Unit
+
+/** Puts the popup centred above the tapped square — or below it when there's no room above. */
+private class NextToSquare(private val square: Rect, private val gap: Int, private val minTop: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val centreX = anchorBounds.left + square.center.x
+        val x = (centreX - popupContentSize.width / 2f).roundToInt()
+            .coerceIn(gap, (windowSize.width - popupContentSize.width - gap).coerceAtLeast(gap))
+        val above = (anchorBounds.top + square.top).roundToInt() - gap - popupContentSize.height
+        val y = if (above >= minTop) above else (anchorBounds.top + square.bottom).roundToInt() + gap
+        return IntOffset(x, y)
+    }
+}
+
+/**
+ * A mini insights card for the tapped day: its total, sessions, longest, pickups, when focus
+ * started and ended, and time by category. Tapping anywhere else closes it.
+ */
+@Composable
+private fun DayPopup(
+    day: HeatmapDay,
+    square: Rect,
+    sessions: List<SessionRecord>,
+    onDismiss: () -> Unit,
+    /** Opens the day in the snapshot's Day view; no button when null (e.g. the settings preview). */
+    onOpenDay: ((LocalDate) -> Unit)?,
+) {
+    val density = LocalDensity.current
+    val zone = remember { ZoneId.systemDefault() }
+    val daySessions = remember(sessions, day.date) { StatsCalculator.sessionsIn(sessions, day.date, day.date.plusDays(1), zone) }
+    val gap = with(density) { 8.dp.roundToPx() }
+    val minTop = with(density) { 96.dp.roundToPx() }
+    val provider = remember(square, gap, minTop) { NextToSquare(square, gap, minTop) }
+    val locale = currentLocale()
+    val timeFormat = android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+    val scheme = MaterialTheme.colorScheme
+
+    // Whole minutes throughout, with the rounding shared out so the categories always add up
+    // to the total shown (rounding each one down on its own came up a few minutes short).
+    val totalSeconds = if (daySessions.isNotEmpty()) daySessions.sumOf { it.focusedSeconds } else day.seconds
+    val categories = remember(daySessions) {
+        val totals = daySessions.groupBy { it.category }
+            .map { (category, list) -> category to list.sumOf { it.focusedSeconds } }
+            .sortedByDescending { it.second }
+        totals.map { it.first }.zip(apportionMinutes(totals.map { it.second }))
+    }
+    val totalMinutes = if (categories.isNotEmpty()) categories.sumOf { it.second } else Math.round(totalSeconds / 60.0)
+
+    // Focusable, so a tap outside only closes it rather than also pressing what's underneath.
+    Popup(
+        popupPositionProvider = provider,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true, dismissOnClickOutside = true),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = scheme.surfaceContainerHighest,
+            tonalElevation = 3.dp,
+            shadowElevation = 10.dp,
+            modifier = Modifier.width(264.dp),
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            day.date.format(DateTimeFormatter.ofPattern(if (day.date.year == LocalDate.now().year) "EEEE d MMMM" else "EEEE d MMMM yyyy", locale)),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            if (totalMinutes > 0) stringResource(R.string.focused_amount, formatDurationShort(totalMinutes * 60)) else stringResource(R.string.no_focus_that_day),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (totalMinutes > 0) FontWeight.Bold else FontWeight.Normal,
+                            color = if (totalMinutes > 0) scheme.primary else scheme.onSurfaceVariant,
+                        )
+                    }
+                    if (onOpenDay != null) {
+                        FilledTonalIconButton(
+                            onClick = {
+                                onDismiss()
+                                onOpenDay(day.date)
+                            },
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringResource(R.string.open_day), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (daySessions.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MiniStat(
+                            "${daySessions.size}",
+                            stringResource(if (daySessions.size == 1) R.string.mini_session else R.string.mini_sessions),
+                            Modifier.weight(1f),
+                        )
+                        // Rounded to the nearest minute like the total, so one 30m 40s session
+                        // reads 31m in both places.
+                        MiniStat(
+                            formatDurationShort(Math.round(daySessions.maxOf { it.focusedSeconds } / 60.0) * 60),
+                            stringResource(R.string.mini_longest),
+                            Modifier.weight(1f),
+                        )
+                        MiniStat("${daySessions.sumOf { it.pickupCount }}", stringResource(R.string.mini_pickups), Modifier.weight(1f))
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    val first = daySessions.minOf { it.startedAtEpochMillis }
+                    val last = daySessions.maxOf { it.startedAtEpochMillis + it.focusedSeconds * 1_000L }
+                    Text(
+                        stringResource(R.string.day_span, timeFormat.format(java.util.Date(first)), timeFormat.format(java.util.Date(last))),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = scheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    categories.forEach { (category, minutes) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(categoryColor(category, scheme)),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(category.displayLabelOrUncategorized(), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                Text(formatDurationShort(minutes * 60), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+                            }
+                        }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Rounds [seconds] to whole minutes so the parts add up to the rounded total: each gets its
+ * minutes rounded down, then the minutes left over go to the parts that lost the most.
+ */
+internal fun apportionMinutes(seconds: List<Long>): List<Long> {
+    val total = Math.round(seconds.sum() / 60.0)
+    val floors = seconds.map { it / 60 }.toMutableList()
+    var left = total - floors.sum()
+    seconds.indices.sortedByDescending { seconds[it] % 60 }.forEach { i ->
+        if (left > 0) {
+            floors[i]++
+            left--
+        }
+    }
+    return floors
+}
+
+@Composable
+private fun MiniStat(value: String, label: String, modifier: Modifier = Modifier) {
+    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier) {
+        Column(modifier = Modifier.padding(horizontal = 7.dp, vertical = 6.dp)) {
+            Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+    }
+}
+
 private val LABEL_WIDTH = 30.dp
 private const val RECENT_WEEKS = 17
 
@@ -761,8 +972,11 @@ private const val RECENT_WEEKS = 17
 @Composable
 internal fun ConsistencyGrid(
     weeks: List<List<HeatmapDay>>,
+    /** The sessions behind [weeks], for the tapped day's popup. */
+    sessions: List<SessionRecord> = emptyList(),
     layout: GridLayout = LocalGridLayout.current,
     monthStart: Color? = LocalMonthStartColor.current,
+    onOpenDay: ((LocalDate) -> Unit)? = null,
 ) {
     val shown = remember(weeks, layout) { if (layout == GridLayout.RECENT) weeks.takeLast(RECENT_WEEKS) else weeks }
     val maxSeconds = shown.flatten().maxOfOrNull { it.seconds }?.coerceAtLeast(1) ?: 1
@@ -771,12 +985,22 @@ internal fun ConsistencyGrid(
     val levels = listOf(empty, accent.copy(alpha = 0.3f), accent.copy(alpha = 0.5f), accent.copy(alpha = 0.75f), accent)
     // Cleared when the layout changes, since the picked day may not be in the new one.
     var selected by remember(layout) { mutableStateOf<HeatmapDay?>(null) }
+    // Where the tapped square is, relative to the grid, so its popup can sit right by it.
+    var square by remember(layout) { mutableStateOf<Rect?>(null) }
+    val grid = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val select: SquareTapped = { day, canvas, rect ->
+        val gridCoords = grid[0]
+        if (gridCoords != null && gridCoords.isAttached && canvas.isAttached) {
+            square = rect.translate(gridCoords.localPositionOf(canvas, Offset.Zero))
+            selected = day
+        }
+    }
     val outline = MaterialTheme.colorScheme.onSurface
 
     fun levelOf(seconds: Long): Int = if (seconds <= 0) 0 else ceil(4.0 * seconds / maxSeconds).toInt().coerceIn(1, 4)
     val colorOf: (HeatmapDay) -> Color = { levels[levelOf(it.seconds)] }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth().onGloballyPositioned { grid[0] = it }) {
         when (layout) {
             GridLayout.HALF_YEAR -> {
                 // The whole year as two half-year strips, older half on top.
@@ -786,25 +1010,27 @@ internal fun ConsistencyGrid(
                 val cell = (maxWidth - gap * (columns - 1)) / columns
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     strips.forEach { strip ->
-                        HeatmapStrip(strip, cell, gap, colorOf, selected, outline, monthStart, onSelect = { selected = it })
+                        HeatmapStrip(strip, cell, gap, colorOf, selected, outline, monthStart, onSelect = select)
                     }
                 }
             }
             GridLayout.YEAR_STRIP, GridLayout.RECENT -> {
                 val gap = if (layout == GridLayout.RECENT) 4.dp else 1.dp
                 val cell = (maxWidth - gap * (shown.size - 1)) / shown.size
-                HeatmapStrip(shown, cell, gap, colorOf, selected, outline, monthStart, onSelect = { selected = it })
+                HeatmapStrip(shown, cell, gap, colorOf, selected, outline, monthStart, onSelect = select)
             }
-            GridLayout.YEAR_IN_PIXELS -> YearInPixels(shown, maxWidth, colorOf, selected, outline, onSelect = { selected = it })
-            GridLayout.MONTHS -> MonthCalendars(shown, maxWidth, colorOf, selected, outline, onSelect = { selected = it })
+            GridLayout.YEAR_IN_PIXELS -> YearInPixels(shown, maxWidth, colorOf, selected, outline, onSelect = select)
+            GridLayout.MONTHS -> MonthCalendars(shown, maxWidth, colorOf, selected, outline, onSelect = select)
         }
+        val day = selected
+        val at = square
+        if (day != null && at != null) DayPopup(day, at, sessions, onDismiss = { selected = null }, onOpenDay = onOpenDay)
     }
 
     Spacer(modifier = Modifier.height(12.dp))
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = selected?.let { stringResource(R.string.day_detail, it.date.format(DateTimeFormatter.ofPattern("EEE d MMM", currentLocale())), formatDurationShort(it.seconds)) }
-                ?: stringResource(R.string.tap_day_hint),
+            text = stringResource(R.string.tap_day_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
@@ -888,6 +1114,9 @@ private fun PeriodSnapshot(
     dailyTotals: Map<LocalDate, Long>,
     sessions: List<SessionRecord>,
     onShown: (LocalDate) -> Unit,
+    /** Go straight to the period containing this date (then [onJumped] is called). */
+    jumpTo: LocalDate? = null,
+    onJumped: () -> Unit = {},
 ) {
     val report by rememberUpdatedState(onShown)
     val today = remember { LocalDate.now() }
@@ -913,6 +1142,12 @@ private fun PeriodSnapshot(
         // Tell the insights which one has settled into view (not every page swiped past).
         LaunchedEffect(pagerState) {
             snapshotFlow { pagerState.settledPage }.collect { report(startAt(it)) }
+        }
+        LaunchedEffect(jumpTo, pagerState) {
+            val target = jumpTo ?: return@LaunchedEffect
+            val page = count - StatsCalculator.periodsBetween(target, today, period)
+            if (page in 0 until count) pagerState.scrollToPage(page)
+            onJumped()
         }
 
         val (previousLabel, nextLabel, chooseLabel) = when (period) {

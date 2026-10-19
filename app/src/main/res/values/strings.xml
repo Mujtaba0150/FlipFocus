@@ -388,12 +388,14 @@
     <string name="onboarding_how_freehand_body">No target — tap ∞ and it runs until you pick your phone up.</string>
     <string name="onboarding_how_pause_title">Pause, or No pause</string>
     <string name="onboarding_how_pause_body">Pause whenever you need to, or switch on No pause mode so lifting your phone never stops the clock.</string>
-    <string name="onboarding_permissions_title">A couple of permissions</string>
-    <string name="onboarding_permissions_body">Both are optional, and you can change them later in your phone\'s settings.</string>
+    <string name="onboarding_permissions_title">A few permissions</string>
+    <string name="onboarding_permissions_body">All are optional, and you can change them later in your phone\'s settings.</string>
     <string name="onboarding_notifications_title">Notifications</string>
     <string name="onboarding_notifications_body">Lets the timer keep running with the screen off and show its progress.</string>
     <string name="onboarding_dnd_title">Do Not Disturb</string>
     <string name="onboarding_dnd_body">Lets FaceDown OSS silence other notifications while you focus.</string>
+    <string name="onboarding_lock_screen_title">Lock-screen timer</string>
+    <string name="onboarding_lock_screen_body">Shows the running timer on your lock screen, with pause and give up, like a music player. Needs \"Display over other apps\". You can turn it off in Settings → Timer options.</string>
     <string name="onboarding_allow">Allow</string>
     <string name="onboarding_allowed">Allowed</string>
     <string name="onboarding_defaults_title">Your defaults</string>
@@ -409,7 +411,7 @@
     <string name="tour_timer_duration_title">Set any duration</string>
     <string name="tour_timer_duration_body">Tap the number to type a one-off time that isn\'t saved as a preset.</string>
     <string name="tour_timer_modes_title">Session modes</string>
-    <string name="tour_timer_modes_body">Overtime, Do Not Disturb and pause on pickup. Tap to switch each on or off — long-press any button in the app for a hint.</string>
+    <string name="tour_timer_modes_body">Overtime, Do Not Disturb and No pause mode. Tap to switch each on or off — long-press any button in the app for a hint.</string>
     <string name="tour_timer_presets_title">Quick picks</string>
     <string name="tour_timer_presets_body">Your saved durations. Add, edit or remove them in Settings → Durations.</string>
     <string name="tour_timer_categories_title">What it counts as</string>
@@ -421,7 +423,7 @@
     <string name="tour_stats_summary_title">Your numbers</string>
     <string name="tour_stats_summary_body">Your streak, today, this month and all-time focus at a glance.</string>
     <string name="tour_stats_grid_title">Consistency grid</string>
-    <string name="tour_stats_grid_body">One square per day — the brighter, the more you focused. Tap a day to see its total.</string>
+    <string name="tour_stats_grid_body">One square per day — the brighter, the more you focused. Tap a day for its details, or open it in the snapshot below. Change the layout in Settings → Appearance → Grid.</string>
     <string name="tour_stats_weekly_title">Snapshot</string>
     <string name="tour_stats_weekly_body">Switch between a day, a week or a month. Swipe sideways to look back, or tap the date to jump. The insights below follow what you pick.</string>
     <string name="tour_stats_recent_title">Recent sessions</string>
@@ -435,7 +437,7 @@
     <string name="tour_settings_lists_title">Durations and categories</string>
     <string name="tour_settings_lists_body">Manage the quick-pick times and categories shown on the Timer screen. Categories can be dragged into any order.</string>
     <string name="tour_settings_appearance_title">Make it yours</string>
-    <string name="tour_settings_appearance_body">Theme, Material You or your own accent colour, and the style of the ring.</string>
+    <string name="tour_settings_appearance_body">Theme, Material You or your own accent colour, the style of the ring, and how the consistency grid looks.</string>
     <string name="tour_settings_data_title">Your data</string>
     <string name="tour_settings_data_body">Export to CSV, back up and restore, or keep an automatic backup in a folder such as Google Drive.</string>
 

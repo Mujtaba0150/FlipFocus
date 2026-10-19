@@ -82,6 +82,9 @@ import dev.focusdown.app.ui.components.SettingsGroup
 import dev.focusdown.app.ui.components.SwitchRow
 import dev.focusdown.app.ui.settings.SettingsViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.material.icons.filled.ScreenLockPortrait
+import android.content.Intent
+import android.net.Uri
 
 private const val PAGE_COUNT = 4
 
@@ -333,11 +336,21 @@ private fun PermissionsPage(viewModel: SettingsViewModel) {
     val context = LocalContext.current
     var notificationsGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var dndGranted by remember { mutableStateOf(viewModel.hasDndAccess()) }
+    var overlayGranted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    // Set when "Allow" is tapped for the lock-screen timer, so granting it there also turns
+    // the feature on (it's off by default, and that's the reason to allow it).
+    var askedForOverlay by remember { mutableStateOf(false) }
 
-    // Both can change outside the app (system dialog / settings screen), so re-check on return.
+    // All can change outside the app (system dialog / settings screen), so re-check on return.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notificationsGranted = context.hasNotificationPermission()
         dndGranted = viewModel.hasDndAccess()
+        val overlayNow = android.provider.Settings.canDrawOverlays(context)
+        if (overlayNow && askedForOverlay) {
+            viewModel.update { it.copy(lockScreenEnabled = true) }
+            askedForOverlay = false
+        }
+        overlayGranted = overlayNow
     }
     val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         notificationsGranted = granted
@@ -367,6 +380,18 @@ private fun PermissionsPage(viewModel: SettingsViewModel) {
             body = stringResource(R.string.onboarding_dnd_body),
             granted = dndGranted,
             onAllow = { context.startActivity(viewModel.dndAccessSettingsIntent()) },
+        )
+        PermissionCard(
+            icon = Icons.Filled.ScreenLockPortrait,
+            title = stringResource(R.string.onboarding_lock_screen_title),
+            body = stringResource(R.string.onboarding_lock_screen_body),
+            granted = overlayGranted,
+            onAllow = {
+                askedForOverlay = true
+                context.startActivity(
+                    Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")),
+                )
+            },
         )
     }
 }

@@ -493,6 +493,7 @@ private fun DurationRing(
     FocusRing(
         progress = ((selectedMinutes ?: 0) / 60f).coerceAtMost(1f),
         modifier = Modifier.size(ringSize),
+        animate = true,
     ) {
         // Small rings (landscape) get smaller text so it stays inside the circle.
         val compact = ringSize < 220.dp

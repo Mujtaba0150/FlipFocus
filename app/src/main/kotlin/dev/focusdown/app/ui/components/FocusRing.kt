@@ -93,6 +93,9 @@ fun FocusRing(
 /** How faint the tail of a faded ring gets. */
 private const val FADE_MIN_ALPHA = 0.3f
 
+/** How much of a faded ring's arc (at the leading edge) fades; the rest is full colour. */
+private const val FADE_PORTION = 1f / 3f
+
 /**
  * A small full circle drawn in [style] — used as an icon wherever the ring style is shown
  * (e.g. the Appearance "Ring" tab), so the icon always matches the actual ring.
@@ -176,6 +179,7 @@ private fun DrawScope.drawRing(
                 val end = progress.coerceIn(0.001f, 1f)
                 val brush = Brush.sweepGradient(
                     0f to color,
+                    end * (1f - FADE_PORTION) to color,
                     end to color.copy(alpha = FADE_MIN_ALPHA),
                     1f to if (end >= 0.999f) color.copy(alpha = FADE_MIN_ALPHA) else color,
                     center = center,

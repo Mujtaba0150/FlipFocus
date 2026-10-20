@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -68,7 +69,12 @@ import kotlinx.coroutines.delay
 // AppCompatDelegate are applied by recreating the activity on Android 12 and below.
 class MainActivity : AppCompatActivity() {
 
+    /** Set once the stored settings have loaded; the launch screen stays up until then. */
+    @Volatile
+    private var settingsLoaded = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen().setKeepOnScreenCondition { !settingsLoaded }
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val settingsRepository = SettingsRepository(this)
@@ -76,6 +82,7 @@ class MainActivity : AppCompatActivity() {
             val settings by settingsRepository.settings.collectAsState(initial = null)
             // Wait for the stored settings (a few ms) rather than flashing the default theme.
             settings?.let { loaded ->
+                SideEffect { settingsLoaded = true }
                 FaceDownOssTheme(settings = loaded) {
                     if (loaded.onboardingCompleted) {
                         val spotlight = remember {

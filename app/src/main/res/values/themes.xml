@@ -6,4 +6,11 @@
       before Compose draws, so it just follows the system light/dark setting.
     -->
     <style name="Theme.FaceDownOSS" parent="Theme.AppCompat.DayNight.NoActionBar" />
+
+    <!-- The launch screen: the ring logo, shown until the stored settings have loaded. -->
+    <style name="Theme.FaceDownOSS.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/logo_background</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.FaceDownOSS</item>
+    </style>
 </resources>

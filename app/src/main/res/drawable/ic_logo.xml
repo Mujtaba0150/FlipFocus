@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The app logo: the Solid ring preview from Settings → Ring. A 70% arc from 12 o'clock that
+  fades over its last third, then a gap and the faint track. Used for the splash and launcher icon.
+  The group is turned a quarter so the arc and its sweep gradient start at 12 o'clock.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:rotation="-90" android:pivotX="54" android:pivotY="54">
+        <!-- Track: 275° to 337° -->
+        <path
+            android:strokeColor="@color/logo_ring"
+            android:strokeAlpha="0.25"
+            android:strokeWidth="6"
+            android:strokeLineCap="round"
+            android:pathData="M56.09,30.09 A24,24 0 0,1 76.09,44.62" />
+        <!-- Progress: 0° to 252° (70%) -->
+        <path
+            android:strokeWidth="6"
+            android:strokeLineCap="round"
+            android:pathData="M78,54 A24,24 0 1,1 46.58,31.17">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="sweep" android:centerX="54" android:centerY="54">
+                    <item android:offset="0" android:color="@color/logo_ring" />
+                    <item android:offset="0.4667" android:color="@color/logo_ring" />
+                    <item android:offset="0.7" android:color="@color/logo_ring_faded" />
+                    <!-- Back to full colour, so the round start cap matches the bright start. -->
+                    <item android:offset="1" android:color="@color/logo_ring" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

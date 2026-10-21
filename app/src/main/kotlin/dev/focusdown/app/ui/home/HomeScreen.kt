@@ -33,6 +33,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
@@ -552,11 +554,21 @@ private fun DurationChipRow(
                     selected = selectedMinutes == minutes,
                     onClick = { onPresetTapped(minutes) },
                     label = { Text("$minutes") },
+                    colors = filledChipColors(),
+                    border = null,
                 )
             }
         }
     }
 }
+
+/**
+ * Chip colours for the Home screen's choices: unselected chips get a soft fill instead of an
+ * outline (used with `border = null`), so they're the same solid shape as the selected one.
+ */
+@Composable
+private fun filledChipColors(): SelectableChipColors =
+    FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
 
 @Composable
 private fun CategoryRow(
@@ -577,6 +589,8 @@ private fun CategoryRow(
                     selected = category.id == selectedCategory.id,
                     onClick = { onCategorySelected(category) },
                     label = { Text(category.displayLabel()) },
+                    colors = filledChipColors(),
+                    border = null,
                 )
             }
         }
@@ -1239,6 +1253,8 @@ private fun SessionCompleteDialog(
                                 onCategorySelected(category)
                             },
                             label = { Text(category.label) },
+                            colors = filledChipColors(),
+                            border = null,
                         )
                     }
                 }

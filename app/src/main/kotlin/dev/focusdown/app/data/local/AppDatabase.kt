@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import dev.focusdown.app.domain.model.DefaultCategories
+import dev.focusdown.app.widget.WidgetUpdates
 
 @Database(
     entities = [CategoryEntity::class, PresetEntity::class, SessionEntity::class],
@@ -40,7 +41,11 @@ abstract class AppDatabase : RoomDatabase() {
                     .fallbackToDestructiveMigration()
                     .addCallback(SeedDefaultsCallback)
                     .build()
-                    .also { instance = it }
+                    .also {
+                        instance = it
+                        // Home-screen widgets show stats, so they follow every history change.
+                        WidgetUpdates.watch(context, it)
+                    }
             }
     }
 }

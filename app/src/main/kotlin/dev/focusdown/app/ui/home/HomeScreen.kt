@@ -78,7 +78,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.focusdown.app.data.pending.PendingSession
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.domain.engine.FocusTimerEngine
@@ -105,6 +107,15 @@ fun HomeRoute(
     val categories by viewModel.categories.collectAsState()
     val presetMinutes by viewModel.presetMinutes.collectAsState()
     val isPractice by viewModel.isPractice.collectAsState()
+    val awaitingCategory by viewModel.awaitingCategory.collectAsState()
+    val pendingSessions by viewModel.pendingSessions.collectAsState()
+    val pendingHidden by viewModel.pendingHidden.collectAsState()
+
+    // Each time the app comes back, a widget session still waiting for its category is asked about again.
+    LifecycleStartEffect(Unit) {
+        viewModel.showPendingAgain()
+        onStopOrDispose { }
+    }
 
     HomeScreen(
         modifier = modifier,
@@ -131,6 +142,10 @@ fun HomeRoute(
         isPractice = isPractice,
         onCompletedCategoryChanged = viewModel::updateCompletedSessionCategory,
         onCompletedNotesChanged = viewModel::updateCompletedSessionNotes,
+        awaitingCategory = awaitingCategory,
+        pendingSession = pendingSessions.firstOrNull()?.takeUnless { pendingHidden },
+        onSavePending = viewModel::savePendingSession,
+        onHidePending = viewModel::hidePending,
     )
 }
 
@@ -160,6 +175,12 @@ private fun HomeScreen(
     isPractice: Boolean,
     onCompletedCategoryChanged: (SessionCategory) -> Unit,
     onCompletedNotesChanged: (String) -> Unit,
+    /** The current session came from the Timer widget: it ends as [pendingSession], not the usual dialog. */
+    awaitingCategory: Boolean,
+    /** The oldest widget session still waiting for a category, unless that dialog was closed. */
+    pendingSession: PendingSession?,
+    onSavePending: (PendingSession, SessionCategory, String) -> Unit,
+    onHidePending: () -> Unit,
 ) {
     // Failed/Completed aren't full screens of their own — the setup screen underneath is
     // always this, so a session ending doesn't feel like hitting a dead end; a dialog just
@@ -231,14 +252,33 @@ private fun HomeScreen(
 
             is TimerPhase.Completed -> {
                 setupContent()
-                if (!isPractice) SessionCompleteDialog(
-                    result = phase.result,
+                if (!isPractice && !awaitingCategory) SessionCompleteDialog(
+                    key = phase.result,
+                    focusedSeconds = phase.result.focusedSeconds,
+                    pickupCount = phase.result.pickupCount,
+                    initialCategory = phase.result.category,
                     categories = categories,
                     onCategorySelected = onCompletedCategoryChanged,
                     onNotesChanged = onCompletedNotesChanged,
                     onDismiss = onDismissResult,
                 )
             }
+        }
+
+        // A widget session (just finished, or from before) needs its category before it's saved.
+        val setupShowing = phase is TimerPhase.Idle || (phase is TimerPhase.Completed && awaitingCategory)
+        if (pendingSession != null && setupShowing) {
+            SessionCompleteDialog(
+                key = pendingSession,
+                focusedSeconds = pendingSession.focusedSeconds,
+                pickupCount = pendingSession.pickupCount,
+                initialCategory = null,
+                categories = categories,
+                onCategorySelected = {},
+                onNotesChanged = {},
+                onDismiss = onHidePending,
+                onDone = { category, notes -> onSavePending(pendingSession, category, notes) },
+            )
         }
     }
 }
@@ -1198,14 +1238,22 @@ private fun SessionFailedDialog(onDismiss: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SessionCompleteDialog(
-    result: SessionResult,
+    /** Which session this is, so picks and notes reset for the next one. */
+    key: Any,
+    focusedSeconds: Long,
+    pickupCount: Int,
+    /** `null` for a widget session: a category must be picked before Done saves it. */
+    initialCategory: SessionCategory?,
     categories: List<SessionCategory>,
     onCategorySelected: (SessionCategory) -> Unit,
     onNotesChanged: (String) -> Unit,
     onDismiss: () -> Unit,
+    /** Done with the chosen category and notes; by default it just closes (they're already saved). */
+    onDone: (SessionCategory, String) -> Unit = { _, _ -> onDismiss() },
 ) {
-    var selectedCategory by remember(result) { mutableStateOf(result.category) }
-    var notes by remember(result) { mutableStateOf("") }
+    val categoryRequired = initialCategory == null
+    var selectedCategory by remember(key) { mutableStateOf(initialCategory) }
+    var notes by remember(key) { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp) {
@@ -1222,12 +1270,12 @@ private fun SessionCompleteDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    StatBlock(value = formatDurationLong(result.focusedSeconds), label = stringResource(R.string.focused))
+                    StatBlock(value = formatDurationLong(focusedSeconds), label = stringResource(R.string.focused))
                     StatBlock(
-                        value = "${result.pickupCount}",
-                        label = pluralStringResource(R.plurals.pickups_label, result.pickupCount),
+                        value = "$pickupCount",
+                        label = pluralStringResource(R.plurals.pickups_label, pickupCount),
                     )
-                    StatBlock(value = selectedCategory.displayLabel(), label = stringResource(R.string.category))
+                    StatBlock(value = selectedCategory?.displayLabel() ?: "—", label = stringResource(R.string.category))
                 }
 
                 Spacer(modifier = Modifier.height(24.dp))
@@ -1239,6 +1287,15 @@ private fun SessionCompleteDialog(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (categoryRequired && selectedCategory == null) {
+                    Text(
+                        stringResource(R.string.pick_category_to_save),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
@@ -1275,7 +1332,8 @@ private fun SessionCompleteDialog(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Button(
-                    onClick = onDismiss,
+                    onClick = { selectedCategory?.let { onDone(it, notes) } },
+                    enabled = selectedCategory != null,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp),

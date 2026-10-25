@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Widget-picker previews (static layouts, so they use plain colour resources). -->
+<resources>
+    <color name="wp_primary_container">#633F00</color>
+    <color name="wp_on_primary_container">#FFDDB0</color>
+    <color name="wp_tertiary_container">#2F4F35</color>
+    <color name="wp_on_tertiary_container">#C9ECCB</color>
+    <color name="wp_surface_variant">#50453A</color>
+    <color name="wp_on_surface">#EDE0D4</color>
+    <color name="wp_on_surface_variant">#D4C4B5</color>
+    <color name="wp_primary">#F4BC6C</color>
+</resources>

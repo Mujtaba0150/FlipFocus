@@ -24,6 +24,8 @@ import dev.focusdown.app.MainActivity
 import dev.focusdown.app.data.backup.BackupManager
 import dev.focusdown.app.data.dnd.DoNotDisturbController
 import dev.focusdown.app.data.local.AppDatabase
+import dev.focusdown.app.data.pending.PendingSession
+import dev.focusdown.app.data.pending.PendingSessionStore
 import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.sensor.OrientationSensorSource
 import dev.focusdown.app.data.settings.SettingsRepository
@@ -32,6 +34,9 @@ import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dev.focusdown.app.R
@@ -63,12 +68,20 @@ class FocusForegroundService : LifecycleService() {
     private val repository by lazy { SessionRepository(AppDatabase.getInstance(this)) }
     private val settingsRepository by lazy { SettingsRepository(this) }
     private val backupManager by lazy { BackupManager(this) }
+    private val pendingStore by lazy { PendingSessionStore(this) }
 
     val engine: FocusTimerEngine by lazy {
         FocusTimerEngine(scope = lifecycleScope, orientationFlow = orientationSource.observe())
     }
 
     private var activeConfig: SessionConfig? = null
+
+    private val mutableCategoryRequired = MutableStateFlow(false)
+    /**
+     * True for a session started from the Timer widget: when it finishes it's held as
+     * pending (not saved) until a category is picked, so the usual result dialog is skipped.
+     */
+    val categoryRequired: StateFlow<Boolean> = mutableCategoryRequired.asStateFlow()
     private var lockScreenEnabled = false
 
     /** The screen going off mid-run is when the lock-screen view is put in place. */
@@ -125,6 +138,7 @@ class FocusForegroundService : LifecycleService() {
      * the foreground — see `HomeViewModel` — so the run survives the Activity going away. */
     fun start(config: SessionConfig, category: SessionCategory) {
         activeConfig = config
+        mutableCategoryRequired.value = config.categoryRequired
         alertedForTarget = false
         engine.start(config, category)
     }
@@ -143,6 +157,7 @@ class FocusForegroundService : LifecycleService() {
             is TimerPhase.Idle -> {
                 if (dndForSession) dndController.restore()
                 activeConfig = null
+                mutableCategoryRequired.value = false
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -159,7 +174,14 @@ class FocusForegroundService : LifecycleService() {
                 val target = activeConfig?.targetSeconds
                 if (target != null && phase.result.focusedSeconds >= target) alertTargetReached()
                 // The onboarding test drive is never saved (or backed up).
-                if (activeConfig?.practice != true) {
+                if (activeConfig?.categoryRequired == true) {
+                    // Widget session: waits for a category before it's saved (and backed up).
+                    lifecycleScope.launch {
+                        pendingStore.add(
+                            PendingSession(phase.result.startedAtEpochMillis, phase.result.focusedSeconds, phase.result.pickupCount),
+                        )
+                    }
+                } else if (activeConfig?.practice != true) {
                     lifecycleScope.launch {
                         repository.recordSession(phase.result)
                         runAutoBackup()

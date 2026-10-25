@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import dev.focusdown.app.widget.WidgetUpdates
 
 // DataStore must be a single instance per file per process — the top-level delegate guarantees that.
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -19,16 +20,25 @@ private val Context.settingsDataStore: DataStore<Preferences> by preferencesData
 /** Persists [AppSettings]. Every screen and the foreground service read the same [settings] flow. */
 class SettingsRepository(context: Context) {
 
-    private val dataStore = context.applicationContext.settingsDataStore
+    private val appContext = context.applicationContext
+    private val dataStore = appContext.settingsDataStore
 
     val settings: Flow<AppSettings> = dataStore.data.map { it.toSettings() }
 
     suspend fun update(transform: (AppSettings) -> AppSettings) {
+        var widgetsChanged = false
         dataStore.edit { prefs ->
-            val updated = transform(prefs.toSettings())
+            val old = prefs.toSettings()
+            val updated = transform(old)
             prefs.write(updated)
+            widgetsChanged = old.widgetLook() != updated.widgetLook()
         }
+        // The widgets use the app's colours and ring style.
+        if (widgetsChanged) WidgetUpdates.refreshAll(appContext)
     }
+
+    /** The settings the home-screen widgets are drawn with. */
+    private fun AppSettings.widgetLook() = listOf(themeMode, pureBlack, useDynamicColor, seedColor, paletteStyle, ring)
 
     suspend fun updateRing(transform: (RingSettings) -> RingSettings) =
         update { it.copy(ring = transform(it.ring)) }

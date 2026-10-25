@@ -97,7 +97,7 @@ fun FaceDownOssTheme(
 }
 
 /** AMOLED: true-black backgrounds, with containers kept just off-black so cards still read as cards. */
-private fun ColorScheme.toPureBlack(): ColorScheme = copy(
+internal fun ColorScheme.toPureBlack(): ColorScheme = copy(
     background = Color.Black,
     surface = Color.Black,
     surfaceContainerLowest = Color.Black,
@@ -107,7 +107,7 @@ private fun ColorScheme.toPureBlack(): ColorScheme = copy(
     surfaceContainerHighest = Color(0xFF202020),
 )
 
-private fun PaletteStyleOption.toKolor(): PaletteStyle = when (this) {
+internal fun PaletteStyleOption.toKolor(): PaletteStyle = when (this) {
     PaletteStyleOption.TonalSpot -> PaletteStyle.TonalSpot
     PaletteStyleOption.Vibrant -> PaletteStyle.Vibrant
     PaletteStyleOption.Expressive -> PaletteStyle.Expressive

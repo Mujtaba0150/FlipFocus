@@ -118,6 +118,13 @@ fun RingStyleIcon(style: RingStyle, color: Color, modifier: Modifier = Modifier)
     )
 }
 
+/**
+ * Draws a still ring exactly as [FocusRing] would, outside of Compose UI — for the Timer
+ * widget, which shows the person's ring style as an image.
+ */
+internal fun DrawScope.drawStillRing(progress: Float, color: Color, trackColor: Color, ring: RingSettings) =
+    drawRing(progress.coerceIn(0f, 1f), color, trackColor, ring, phase = 0f)
+
 private fun DrawScope.drawRing(
     progress: Float,
     color: Color,

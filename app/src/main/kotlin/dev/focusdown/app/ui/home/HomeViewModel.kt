@@ -9,7 +9,13 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
+import android.util.Log
+import dev.focusdown.app.data.backup.BackupManager
 import dev.focusdown.app.data.dnd.DoNotDisturbController
+import dev.focusdown.app.data.pending.PendingSession
+import dev.focusdown.app.data.pending.PendingSessionStore
+import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.settings.SettingsRepository
@@ -24,6 +30,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -48,9 +56,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val dndController = DoNotDisturbController(application)
     private val repository = SessionRepository(AppDatabase.getInstance(application))
     private val settingsRepository = SettingsRepository(application)
+    private val pendingStore = PendingSessionStore(application)
+    private val backupManager = BackupManager(application)
 
     private var serviceBinder: FocusForegroundService.LocalBinder? = null
+    /** The binder once connected, for work that has to wait for the service's real state. */
+    private val connectedBinder = MutableStateFlow<FocusForegroundService.LocalBinder?>(null)
     private var phaseCollectionJob: Job? = null
+    private var categoryRequiredJob: Job? = null
+
+    private val mutableAwaitingCategory = MutableStateFlow(false)
+    /** The current session came from the Timer widget, so it ends as a pending session. */
+    val awaitingCategory: StateFlow<Boolean> = mutableAwaitingCategory.asStateFlow()
+
+    /** Widget sessions that finished but still need a category before they're saved. */
+    val pendingSessions: StateFlow<List<PendingSession>> =
+        pendingStore.pending.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val mutablePendingHidden = MutableStateFlow(false)
+    /** The pending-category dialog was closed without picking; it's back next time the app opens. */
+    val pendingHidden: StateFlow<Boolean> = mutablePendingHidden.asStateFlow()
 
     private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
     val phase: StateFlow<TimerPhase> = mutablePhase.asStateFlow()
@@ -59,15 +84,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             val localBinder = binder as? FocusForegroundService.LocalBinder ?: return
             serviceBinder = localBinder
+            connectedBinder.value = localBinder
             phaseCollectionJob?.cancel()
             phaseCollectionJob = viewModelScope.launch {
                 localBinder.service.engine.phase.collect { mutablePhase.value = it }
+            }
+            categoryRequiredJob?.cancel()
+            categoryRequiredJob = viewModelScope.launch {
+                localBinder.service.categoryRequired.collect { mutableAwaitingCategory.value = it }
             }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             serviceBinder = null
+            connectedBinder.value = null
             phaseCollectionJob?.cancel()
+            categoryRequiredJob?.cancel()
         }
     }
 
@@ -119,6 +151,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         phaseCollectionJob?.cancel()
+        categoryRequiredJob?.cancel()
         getApplication<Application>().unbindService(serviceConnection)
     }
 
@@ -181,6 +214,64 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 noPauseEnabled = noPauseEnabled.value,
             ),
         )
+    }
+
+    /**
+     * A session from the Timer widget: its own duration and options, and no category until
+     * it ends. Ignored if a session is already under way.
+     */
+    fun startWidgetSession(minutes: Int, overtime: Boolean, dnd: Boolean, noPause: Boolean) {
+        viewModelScope.launch {
+            // Right after the app opens the bind may not be through yet, and phase would still
+            // read Idle even with a session running — so check the service's own state.
+            val current = connectedBinder.filterNotNull().first().service.engine.phase.value
+            if (current !is TimerPhase.Idle && current !is TimerPhase.Completed && current !is TimerPhase.Failed) return@launch
+            startService(
+                config = SessionConfig(
+                    targetSeconds = minutes * SECONDS_PER_MINUTE,
+                    overtimeEnabled = overtime,
+                    // DND only actually switches on with the access granted.
+                    dndEnabled = dnd && dndController.hasAccess(),
+                    noPauseEnabled = noPause,
+                    categoryRequired = true,
+                ),
+            )
+        }
+    }
+
+    /** Saves a pending widget session with the category picked for it, then backs up. */
+    fun savePendingSession(pending: PendingSession, category: SessionCategory, notes: String) {
+        viewModelScope.launch {
+            repository.recordSession(
+                SessionResult(pending.startedAtEpochMillis, pending.focusedSeconds, pending.pickupCount, category),
+                notes = notes,
+            )
+            pendingStore.remove(pending.startedAtEpochMillis)
+            runAutoBackup()
+        }
+        returnToSetupAfterPending()
+    }
+
+    /** Closes the pending-category dialog without saving; the session stays pending. */
+    fun hidePending() {
+        mutablePendingHidden.value = true
+        returnToSetupAfterPending()
+    }
+
+    /** The app came back to the foreground: ask again about any pending session. */
+    fun showPendingAgain() {
+        mutablePendingHidden.value = false
+    }
+
+    /** The widget session's run is over (it's in the pending list now): back to setup. */
+    private fun returnToSetupAfterPending() {
+        if (phase.value is TimerPhase.Completed && awaitingCategory.value) serviceBinder?.service?.giveUp()
+    }
+
+    private suspend fun runAutoBackup() {
+        val folder = settingsRepository.settings.first().autoBackupFolderUri ?: return
+        runCatching { backupManager.backupToFolder(Uri.parse(folder)) }
+            .onFailure { Log.w("HomeViewModel", "Auto-backup failed", it) }
     }
 
     private fun startWithTarget(targetSeconds: Long) {

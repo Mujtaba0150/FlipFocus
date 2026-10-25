@@ -1,0 +1,129 @@
+package dev.focusdown.app.widget
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Build
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.glance.appwidget.updateAll
+import androidx.glance.color.ColorProviders
+import androidx.glance.material3.ColorProviders
+import androidx.room.InvalidationTracker
+import com.materialkolor.dynamicColorScheme
+import dev.focusdown.app.R
+import dev.focusdown.app.data.local.AppDatabase
+import dev.focusdown.app.data.settings.AppSettings
+import dev.focusdown.app.data.settings.RingSettings
+import dev.focusdown.app.data.settings.ThemeMode
+import dev.focusdown.app.ui.components.drawStillRing
+import dev.focusdown.app.ui.theme.toKolor
+import dev.focusdown.app.ui.theme.toPureBlack
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * The widgets' colours, following the app's own Appearance settings: Material You wallpaper
+ * colours or the chosen accent, the palette style, light/dark/system and pure black.
+ */
+fun widgetColors(context: Context, settings: AppSettings): ColorProviders {
+    fun scheme(dark: Boolean): ColorScheme {
+        val pureBlack = dark && settings.pureBlack
+        val base = if (settings.useDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            dynamicColorScheme(
+                seedColor = Color(settings.seedColor),
+                isDark = dark,
+                isAmoled = pureBlack,
+                style = settings.paletteStyle.toKolor(),
+            )
+        }
+        return if (pureBlack) base.toPureBlack() else base
+    }
+    return when (settings.themeMode) {
+        ThemeMode.SYSTEM -> ColorProviders(light = scheme(false), dark = scheme(true))
+        ThemeMode.LIGHT -> scheme(false).let { ColorProviders(light = it, dark = it) }
+        ThemeMode.DARK -> scheme(true).let { ColorProviders(light = it, dark = it) }
+    }
+}
+
+/**
+ * The person's ring (style, thickness, wave, track, fade) as an image, drawn in white so the
+ * widget can tint it with the theme's accent — which also keeps it right in light and dark.
+ * Drawn at the proportions of the Timer screen's 250dp ring.
+ */
+fun ringBitmap(ring: RingSettings, progress: Float, sizePx: Int = 420): Bitmap {
+    val image = ImageBitmap(sizePx, sizePx)
+    CanvasDrawScope().draw(
+        Density(sizePx / 250f),
+        LayoutDirection.Ltr,
+        Canvas(image),
+        Size(sizePx.toFloat(), sizePx.toFloat()),
+    ) {
+        drawStillRing(progress, Color.White, Color.White.copy(alpha = 0.25f), ring)
+    }
+    return image.asAndroidBitmap()
+}
+
+/** "1h 25m" / "25m", like the Stats screen. */
+fun formatWidgetDuration(context: Context, totalSeconds: Long): String {
+    val hours = (totalSeconds / 3600).toInt()
+    val minutes = ((totalSeconds % 3600) / 60).toInt()
+    return when {
+        hours > 0 && minutes > 0 -> context.getString(R.string.duration_h_m, hours, minutes)
+        hours > 0 -> context.getString(R.string.duration_h, hours)
+        else -> context.getString(R.string.duration_m, minutes)
+    }
+}
+
+/** Keeps the widgets current: after sessions change, and after Appearance settings change. */
+object WidgetUpdates {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var pending: Job? = null
+
+    /** Called once the database exists: any write to the session history refreshes the stats widgets. */
+    fun watch(context: Context, database: AppDatabase) {
+        val appContext = context.applicationContext
+        database.invalidationTracker.addObserver(
+            object : InvalidationTracker.Observer("sessions") {
+                override fun onInvalidated(tables: Set<String>) = refresh(appContext, timer = false)
+            },
+        )
+    }
+
+    /** Colours or ring style changed: everything is redrawn. */
+    fun refreshAll(context: Context) = refresh(context.applicationContext, timer = true)
+
+    /** Whether the refresh waiting to run should redraw the Timer widgets too. */
+    private var timerRequested = false
+
+    @Synchronized
+    private fun refresh(context: Context, timer: Boolean) {
+        timerRequested = timerRequested || timer
+        pending?.cancel()
+        // A burst of writes (e.g. a backup import) becomes one refresh.
+        pending = scope.launch {
+            delay(300)
+            val includeTimer = synchronized(this@WidgetUpdates) { timerRequested.also { timerRequested = false } }
+            runCatching {
+                TodayWidget().updateAll(context)
+                StreakWidget().updateAll(context)
+                if (includeTimer) TimerWidget().updateAll(context)
+            }
+        }
+    }
+}

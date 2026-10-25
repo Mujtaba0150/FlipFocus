@@ -1,5 +1,6 @@
 package dev.focusdown.app
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
@@ -64,6 +65,8 @@ import dev.focusdown.app.ui.components.SpotlightTour
 import dev.focusdown.app.ui.components.TOUR_APP
 import dev.focusdown.app.ui.stats.PRACTICE_PREVIEW_SESSION_ID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import dev.focusdown.app.widget.WidgetLaunch
 
 // AppCompatActivity (not plain ComponentActivity) so per-app language changes made through
 // AppCompatDelegate are applied by recreating the activity on Android 12 and below.
@@ -73,9 +76,14 @@ class MainActivity : AppCompatActivity() {
     @Volatile
     private var settingsLoaded = false
 
+    /** What a tapped home-screen widget asked for, until the app has acted on it. */
+    private val widgetLaunch = MutableStateFlow<WidgetLaunch?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen().setKeepOnScreenCondition { !settingsLoaded }
         super.onCreate(savedInstanceState)
+        // Only a fresh launch: a recreated activity (rotation, language) mustn't act on it again.
+        if (savedInstanceState == null) handleWidgetIntent(intent)
         enableEdgeToEdge()
         val settingsRepository = SettingsRepository(this)
         setContent {
@@ -91,8 +99,11 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         LaunchedEffect(loaded.toursSeen) { spotlight.seen = loaded.toursSeen }
-                        SpotlightHost(spotlight) { AppScaffold() }
+                        val launch by widgetLaunch.collectAsState()
+                        SpotlightHost(spotlight) { AppScaffold(launch, onLaunchHandled = { widgetLaunch.value = null }) }
                     } else {
+                        // Widgets do nothing until the intro is done.
+                        SideEffect { widgetLaunch.value = null }
                         // The intro also asks for notification permission, with an explanation,
                         // instead of the app prompting the moment it opens.
                         OnboardingRoute(
@@ -105,6 +116,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetIntent(intent)
+    }
+
+    private fun handleWidgetIntent(intent: Intent?) {
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        WidgetLaunch.from(intent)?.let { widgetLaunch.value = it }
+    }
 }
 
 private enum class AppTab(@StringRes val label: Int, val selectedIcon: ImageVector, val icon: ImageVector) {
@@ -114,10 +136,23 @@ private enum class AppTab(@StringRes val label: Int, val selectedIcon: ImageVect
 }
 
 @Composable
-private fun AppScaffold() {
+private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.TIMER) }
     val homeViewModel: HomeViewModel = viewModel()
     val phase by homeViewModel.phase.collectAsState()
+
+    // A tapped widget: Stats opens the Stats tab; the Timer widget starts its session.
+    LaunchedEffect(widgetLaunch) {
+        when (widgetLaunch) {
+            null -> return@LaunchedEffect
+            WidgetLaunch.OpenStats -> selectedTab = AppTab.STATS
+            is WidgetLaunch.StartTimer -> {
+                selectedTab = AppTab.TIMER
+                homeViewModel.startWidgetSession(widgetLaunch.minutes, widgetLaunch.overtime, widgetLaunch.dnd, widgetLaunch.noPause)
+            }
+        }
+        onLaunchHandled()
+    }
 
     // During a session the screen is about the session only — no tab switching.
     val sessionActive = phase is TimerPhase.WaitingToStart ||

@@ -85,13 +85,14 @@ class SessionRepository(private val database: AppDatabase) {
     }
 
     /** Persists a completed session. Returns the new row id. */
-    suspend fun recordSession(result: SessionResult): Long =
+    suspend fun recordSession(result: SessionResult, notes: String? = null): Long =
         sessionDao.insert(
             SessionEntity(
                 startedAtEpochMillis = result.startedAtEpochMillis,
                 focusedSeconds = result.focusedSeconds,
                 pickupCount = result.pickupCount,
                 categoryId = result.category.id,
+                notes = notes?.takeIf { it.isNotBlank() },
             ),
         )
 

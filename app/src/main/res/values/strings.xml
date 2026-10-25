@@ -473,4 +473,21 @@
     <string name="error_create_backup_file">Couldn\'t create a backup file in that folder</string>
     <string name="error_write_file">Couldn\'t write to the selected file</string>
     <string name="error_not_a_backup">This isn\'t a FaceDown OSS backup file</string>
+
+    <!-- Home-screen widgets -->
+    <string name="widget_today_name">Today\'s focus</string>
+    <string name="widget_today_description">How long you\'ve focused today, and this week</string>
+    <string name="widget_streak_name">Focus streak</string>
+    <string name="widget_streak_description">Your current day streak, and your best</string>
+    <string name="widget_timer_name">Focus timer</string>
+    <string name="widget_timer_description">Starts a focus session of a set length with one tap</string>
+    <string name="widget_streak_label">Streak</string>
+    <plurals name="widget_streak_unit">
+        <item quantity="one">day</item>
+        <item quantity="other">days</item>
+    </plurals>
+    <string name="widget_timer_set_up">Tap to set up</string>
+    <string name="widget_timer_options">Session options</string>
+    <string name="widget_timer_custom_hint">Pick a preset or type any amount</string>
+    <string name="pick_category_to_save">Pick a category to save this session</string>
 </resources>

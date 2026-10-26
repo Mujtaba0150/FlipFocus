@@ -37,7 +37,7 @@
         android:maxLines="1"
         android:text="7 days"
         android:textColor="@color/wp_on_tertiary_container"
-        android:textSize="30sp"
+        android:textSize="24sp"
         android:textStyle="bold" />
 
 </LinearLayout>

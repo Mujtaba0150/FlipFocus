@@ -3,6 +3,7 @@ package dev.focusdown.app.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
@@ -76,13 +77,15 @@ class TimerWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val settings = SettingsRepository(context).settings.first()
-        val colors = widgetColors(context, settings)
+        val initial = loadWidgetData(context)
         val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
         provideContent {
+            val settings = liveWidgetData(context, initial).settings
+            val colors = remember(settings) { widgetColors(context, settings) }
             val config = TimerWidgetConfig.from(currentState<Preferences>())
             // Same as the Timer screen: the ring shows the amount as a share of an hour.
-            val ring = ImageProvider(ringBitmap(settings.ring, ((config?.minutes ?: 0) / 60f).coerceAtMost(1f)))
+            val progress = ((config?.minutes ?: 0) / 60f).coerceAtMost(1f)
+            val ring = remember(settings.ring, progress) { ImageProvider(ringBitmap(settings.ring, progress)) }
             val tap = if (config != null) {
                 WidgetLaunch.startTimerIntent(context, appWidgetId, config)
             } else {

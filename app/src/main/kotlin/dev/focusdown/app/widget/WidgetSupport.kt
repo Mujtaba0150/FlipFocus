@@ -24,6 +24,14 @@ import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.data.settings.RingSettings
 import dev.focusdown.app.data.settings.ThemeMode
+import dev.focusdown.app.data.settings.SettingsRepository
+import dev.focusdown.app.data.repository.SessionRepository
+import dev.focusdown.app.domain.model.SessionRecord
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.flow.first
 import dev.focusdown.app.ui.components.drawStillRing
 import dev.focusdown.app.ui.theme.toKolor
 import dev.focusdown.app.ui.theme.toPureBlack
@@ -87,6 +95,29 @@ fun formatWidgetDuration(context: Context, totalSeconds: Long): String {
         hours > 0 -> context.getString(R.string.duration_h, hours)
         else -> context.getString(R.string.duration_m, minutes)
     }
+}
+
+/** What the widgets are drawn from: the app's settings and the session history. */
+data class WidgetData(val settings: AppSettings, val sessions: List<SessionRecord>)
+
+/** Read once before a widget's first draw, so it starts with real data. */
+suspend fun loadWidgetData(context: Context) = WidgetData(
+    SettingsRepository(context).settings.first(),
+    SessionRepository(AppDatabase.getInstance(context)).sessions.first(),
+)
+
+/**
+ * The same data, kept live for as long as the widget's Glance session runs. A refresh while
+ * a session is alive only redraws — it doesn't read anything again — so anything read once,
+ * outside, would stay stale (e.g. a changed grid layout or ring style wouldn't show).
+ */
+@Composable
+fun liveWidgetData(context: Context, initial: WidgetData): WidgetData {
+    val settingsFlow = remember { SettingsRepository(context).settings }
+    val sessionsFlow = remember { SessionRepository(AppDatabase.getInstance(context)).sessions }
+    val settings by settingsFlow.collectAsState(initial.settings)
+    val sessions by sessionsFlow.collectAsState(initial.sessions)
+    return WidgetData(settings, sessions)
 }
 
 /** Keeps the widgets current: after sessions change, and after Appearance settings change. */

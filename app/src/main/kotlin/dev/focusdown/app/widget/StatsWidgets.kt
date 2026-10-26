@@ -2,6 +2,7 @@ package dev.focusdown.app.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,8 +53,9 @@ class TodayWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val (colors, summary) = loadStats(context)
+        val initial = loadWidgetData(context)
         provideContent {
+            val (colors, summary) = liveStats(context, initial)
             GlanceTheme(colors = colors) {
                 StatCard(
                     icon = R.drawable.ic_widget_today,
@@ -73,8 +75,9 @@ class StreakWidget : GlanceAppWidget() {
     override val sizeMode: SizeMode = SizeMode.Exact
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val (colors, summary) = loadStats(context)
+        val initial = loadWidgetData(context)
         provideContent {
+            val (colors, summary) = liveStats(context, initial)
             GlanceTheme(colors = colors) {
                 StatCard(
                     icon = R.drawable.ic_widget_streak,
@@ -98,11 +101,13 @@ class StreakWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = StreakWidget()
 }
 
-private suspend fun loadStats(context: Context): Pair<androidx.glance.color.ColorProviders, StatsSummary> {
-    val settings = SettingsRepository(context).settings.first()
-    val sessions = SessionRepository(AppDatabase.getInstance(context)).sessions.first()
-    val summary = StatsCalculator.calculate(sessions, LocalDate.now(), ZoneId.systemDefault())
-    return widgetColors(context, settings) to summary
+/** Colours and stats, following the settings and history live. */
+@Composable
+private fun liveStats(context: Context, initial: WidgetData): Pair<androidx.glance.color.ColorProviders, StatsSummary> {
+    val data = liveWidgetData(context, initial)
+    val colors = remember(data.settings) { widgetColors(context, data.settings) }
+    val summary = remember(data.sessions) { StatsCalculator.calculate(data.sessions, LocalDate.now(), ZoneId.systemDefault()) }
+    return colors to summary
 }
 
 /**

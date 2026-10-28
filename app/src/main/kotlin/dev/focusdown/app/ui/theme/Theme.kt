@@ -11,9 +11,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
+import com.materialkolor.hct.Hct
 import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.data.settings.PaletteStyleOption
 import dev.focusdown.app.data.settings.RingSettings
@@ -61,7 +63,7 @@ fun FaceDownOssTheme(
                 isDark = darkTheme,
                 isAmoled = pureBlack,
                 style = settings.paletteStyle.toKolor(),
-            )
+            ).let { if (darkTheme) it else it.withBrighterPrimary() }
         }
         if (pureBlack) base.toPureBlack() else base
     }
@@ -106,6 +108,17 @@ internal fun ColorScheme.toPureBlack(): ColorScheme = copy(
     surfaceContainerHigh = Color(0xFF181818),
     surfaceContainerHighest = Color(0xFF202020),
 )
+
+/**
+ * Material's light themes put the accent at tone 40, which turns most seeds dark and muddy
+ * (orange becomes brown). Lift it a little and raise its chroma (a grey Monochrome accent stays grey),
+ * keeping white text on it (about 3.9:1 against white at tone 54).
+ */
+private fun ColorScheme.withBrighterPrimary(): ColorScheme {
+    val hct = Hct.fromInt(primary.toArgb())
+    val lifted = Hct.from(hct.hue, hct.chroma * 1.4, 54.0)
+    return copy(primary = Color(lifted.toInt()), onPrimary = Color.White)
+}
 
 internal fun PaletteStyleOption.toKolor(): PaletteStyle = when (this) {
     PaletteStyleOption.TonalSpot -> PaletteStyle.TonalSpot

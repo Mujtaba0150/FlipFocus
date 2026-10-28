@@ -647,7 +647,16 @@ private fun AppearancePreview() {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            FocusRing(progress = 0.62f, animate = true, modifier = Modifier.size(128.dp)) {
+            // Thickness and wave height are in dp, so at this size they'd look about twice as heavy
+            // as on the 270dp timer ring: scale them down to keep the same proportions.
+            val ring = LocalRingSettings.current
+            val scale = 128f / 270f
+            FocusRing(
+                progress = 0.62f,
+                animate = true,
+                ring = ring.copy(thickness = ring.thickness * scale, waveAmplitude = ring.waveAmplitude * scale),
+                modifier = Modifier.size(128.dp),
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("25", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Black)
                     Text(pluralStringResource(R.plurals.minutes_unit, 25), style = MaterialTheme.typography.labelMedium)

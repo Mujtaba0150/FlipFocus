@@ -38,7 +38,8 @@ class SettingsRepository(context: Context) {
     }
 
     /** The settings the home-screen widgets are drawn with. */
-    private fun AppSettings.widgetLook() = listOf(themeMode, pureBlack, useDynamicColor, seedColor, paletteStyle, ring)
+    private fun AppSettings.widgetLook() =
+        listOf(themeMode, pureBlack, useDynamicColor, seedColor, paletteStyle, ring, gridLayout, markMonthStarts, monthStartColor)
 
     suspend fun updateRing(transform: (RingSettings) -> RingSettings) =
         update { it.copy(ring = transform(it.ring)) }

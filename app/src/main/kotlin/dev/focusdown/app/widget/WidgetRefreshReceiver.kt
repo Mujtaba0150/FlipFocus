@@ -26,6 +26,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
                 withTimeoutOrNull(8_000) {
                     runCatching { TodayWidget().updateAll(appContext) }
                     runCatching { StreakWidget().updateAll(appContext) }
+                    runCatching { GridWidget().updateAll(appContext) }
                     runCatching { TimerWidget().updateAll(appContext) }
                 }
             } finally {

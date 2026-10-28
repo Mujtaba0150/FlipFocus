@@ -481,6 +481,8 @@
     <string name="widget_streak_description">Your current day streak, and your best</string>
     <string name="widget_timer_name">Focus timer</string>
     <string name="widget_timer_description">Starts a focus session of a set length with one tap</string>
+    <string name="widget_grid_name">Consistency grid</string>
+    <string name="widget_grid_description">Which days you focused, in your Stats grid layout</string>
     <string name="widget_streak_label">Streak</string>
     <plurals name="widget_streak_unit">
         <item quantity="one">day</item>

@@ -9,4 +9,5 @@
     <color name="wp_on_surface">#211A14</color>
     <color name="wp_on_surface_variant">#50453A</color>
     <color name="wp_primary">#805610</color>
+    <color name="wp_widget_background">#FFF8F3</color>
 </resources>

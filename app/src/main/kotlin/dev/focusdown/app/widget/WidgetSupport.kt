@@ -153,6 +153,7 @@ object WidgetUpdates {
             runCatching {
                 TodayWidget().updateAll(context)
                 StreakWidget().updateAll(context)
+                GridWidget().updateAll(context)
                 if (includeTimer) TimerWidget().updateAll(context)
             }
         }

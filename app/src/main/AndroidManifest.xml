@@ -30,7 +30,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Home-screen widgets: today's focus, the streak, and a one-tap timer. -->
+        <!-- Home-screen widgets: today's focus, the streak, a one-tap timer and the consistency grid. -->
         <receiver
             android:name=".widget.TodayWidgetReceiver"
             android:exported="true"
@@ -65,6 +65,18 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_timer_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.GridWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_grid_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_grid_info" />
         </receiver>
 
         <!-- Redraws the widgets after an app update. -->

@@ -138,6 +138,8 @@ private enum class AppTab(@StringRes val label: Int, val selectedIcon: ImageVect
 @Composable
 private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.TIMER) }
+    /** Bumped when the Grid widget asks for Stats at the grid. */
+    var gridRequest by remember { mutableStateOf(0) }
     val homeViewModel: HomeViewModel = viewModel()
     val phase by homeViewModel.phase.collectAsState()
 
@@ -146,6 +148,10 @@ private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit
         when (widgetLaunch) {
             null -> return@LaunchedEffect
             WidgetLaunch.OpenStats -> selectedTab = AppTab.STATS
+            WidgetLaunch.OpenStatsGrid -> {
+                selectedTab = AppTab.STATS
+                gridRequest++
+            }
             is WidgetLaunch.StartTimer -> {
                 selectedTab = AppTab.TIMER
                 homeViewModel.startWidgetSession(widgetLaunch.minutes, widgetLaunch.overtime, widgetLaunch.dnd, widgetLaunch.noPause)
@@ -220,7 +226,7 @@ private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit
                 .fillMaxHeight()
             when (selectedTab) {
                 AppTab.TIMER -> HomeRoute(modifier = contentModifier, viewModel = homeViewModel)
-                AppTab.STATS -> StatsRoute(modifier = contentModifier)
+                AppTab.STATS -> StatsRoute(modifier = contentModifier, gridRequest = gridRequest)
                 AppTab.SETTINGS -> SettingsRoute(modifier = contentModifier)
             }
         }

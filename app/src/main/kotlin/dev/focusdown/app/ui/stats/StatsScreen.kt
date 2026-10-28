@@ -113,6 +113,7 @@ import dev.focusdown.app.ui.components.SpotlightAction
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
@@ -162,6 +163,8 @@ import androidx.compose.material3.FilledTonalIconButton
 @Composable
 fun StatsRoute(
     modifier: Modifier = Modifier,
+    /** Each new value scrolls to the consistency grid (the Grid widget was tapped). */
+    gridRequest: Int = 0,
     viewModel: StatsViewModel = viewModel(),
 ) {
     val savedSummary by viewModel.summary.collectAsState()
@@ -195,6 +198,14 @@ fun StatsRoute(
     SpotlightAction("stats.grid") { glideTo("grid") }
     SpotlightAction("stats.weekly") { glideTo("weekly") }
     SpotlightAction("stats.recent") { glideTo("recent") }
+
+    LaunchedEffect(gridRequest) {
+        if (gridRequest == 0) return@LaunchedEffect
+        showHistory = false
+        // The grid's position is known once the page has been laid out.
+        repeat(60) { if (anchors["grid"] == null) withFrameNanos { } }
+        glideTo("grid")
+    }
 
     if (showHistory) {
         HistoryScreen(

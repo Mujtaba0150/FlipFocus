@@ -11,11 +11,15 @@ sealed interface WidgetLaunch {
     /** Today / Streak widgets: open the Stats tab. */
     data object OpenStats : WidgetLaunch
 
+    /** Grid widget: open the Stats tab at the consistency grid. */
+    data object OpenStatsGrid : WidgetLaunch
+
     /** Timer widget: start a session of [minutes] with that widget's own options. */
     data class StartTimer(val minutes: Int, val overtime: Boolean, val dnd: Boolean, val noPause: Boolean) : WidgetLaunch
 
     companion object {
         private const val ACTION_OPEN_STATS = "dev.focusdown.app.widget.OPEN_STATS"
+        private const val ACTION_OPEN_STATS_GRID = "dev.focusdown.app.widget.OPEN_STATS_GRID"
         private const val ACTION_START_TIMER = "dev.focusdown.app.widget.START_TIMER"
         private const val EXTRA_MINUTES = "minutes"
         private const val EXTRA_OVERTIME = "overtime"
@@ -24,6 +28,7 @@ sealed interface WidgetLaunch {
 
         fun from(intent: Intent): WidgetLaunch? = when (intent.action) {
             ACTION_OPEN_STATS -> OpenStats
+            ACTION_OPEN_STATS_GRID -> OpenStatsGrid
             ACTION_START_TIMER -> intent.getIntExtra(EXTRA_MINUTES, 0).takeIf { it > 0 }?.let { minutes ->
                 StartTimer(
                     minutes = minutes,
@@ -36,6 +41,8 @@ sealed interface WidgetLaunch {
         }
 
         fun openStatsIntent(context: Context): Intent = appIntent(context).setAction(ACTION_OPEN_STATS)
+
+        fun openStatsGridIntent(context: Context): Intent = appIntent(context).setAction(ACTION_OPEN_STATS_GRID)
 
         fun startTimerIntent(context: Context, appWidgetId: Int, config: TimerWidgetConfig): Intent =
             appIntent(context)

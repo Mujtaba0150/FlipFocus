@@ -1,7 +1,9 @@
 package dev.focusdown.app
 
+import android.app.UiModeManager
 import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.focusdown.app.data.settings.ThemeMode
 import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.ui.home.HomeRoute
@@ -91,6 +94,7 @@ class MainActivity : AppCompatActivity() {
             // Wait for the stored settings (a few ms) rather than flashing the default theme.
             settings?.let { loaded ->
                 SideEffect { settingsLoaded = true }
+                LaunchedEffect(loaded.themeMode) { tellSystemThemeMode(loaded.themeMode) }
                 FaceDownOssTheme(settings = loaded) {
                     if (loaded.onboardingCompleted) {
                         val spotlight = remember {
@@ -115,6 +119,22 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * The launch screen is drawn by the system before the app runs, so it only knows the
+     * phone's dark-mode setting. On Android 12+ the app can store its own choice with the
+     * system, and the launch screen then follows the theme picked in Appearance.
+     */
+    private fun tellSystemThemeMode(mode: ThemeMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val uiModeManager = getSystemService(UiModeManager::class.java) ?: return
+        val nightMode = when (mode) {
+            ThemeMode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeMode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+            ThemeMode.DARK -> UiModeManager.MODE_NIGHT_YES
+        }
+        uiModeManager.setApplicationNightMode(nightMode)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -61,7 +61,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -78,6 +77,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.focusdown.app.R
 import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.ui.components.FocusRing
+import dev.focusdown.app.ui.components.PhoneFlip
 import dev.focusdown.app.ui.components.SettingsGroup
 import dev.focusdown.app.ui.components.SwitchRow
 import dev.focusdown.app.ui.settings.SettingsViewModel
@@ -228,48 +228,70 @@ private fun PageBody(text: String) {
 
 // ---- 1. Welcome -------------------------------------------------------------------------
 
+/** One full loop of the chasing ring; whole turns at both ends, so the restart is seamless. */
+private const val CHASE_LOOP_MS = 15_000f
+private const val CHASE_CYCLE_MS = 3_000f
+/** How far the head (then the tail) moves ahead in each cycle. 5 cycles = 3 whole turns. */
+private const val CHASE_JUMP = 216f
+private const val CHASE_MIN_SWEEP = 24f
+/** The whole ring also turns slowly: 2 turns per loop. */
+private const val CHASE_SPIN_MS = 7_500f
+
+/**
+ * Where the chasing ring's arc starts (degrees clockwise from 12 o'clock) and how long it is,
+ * at [timeMs] into the loop. In each cycle the head races ahead while the tail waits, then the
+ * tail catches up while the head waits, so the arc grows and shrinks but never stops moving.
+ */
+private fun chaseArc(timeMs: Float): Pair<Float, Float> {
+    val cycle = (timeMs / CHASE_CYCLE_MS).toInt()
+    val f = (timeMs % CHASE_CYCLE_MS) / CHASE_CYCLE_MS
+    val ease = FastOutSlowInEasing
+    val head = cycle * CHASE_JUMP + CHASE_JUMP * ease.transform((f / 0.5f).coerceAtMost(1f))
+    val tail = cycle * CHASE_JUMP + CHASE_JUMP * ease.transform(((f - 0.5f) / 0.5f).coerceAtLeast(0f))
+    val spin = timeMs / CHASE_SPIN_MS * 360f
+    return (tail + spin) % 360f to (head - tail + CHASE_MIN_SWEEP)
+}
+
 @Composable
 private fun WelcomePage() {
     val transition = rememberInfiniteTransition(label = "welcome")
-    // The ring fills over a few seconds, then starts again.
-    val progress = transition.animateFloat(
-        initialValue = 0.05f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(durationMillis = 4_000, easing = LinearEasing), RepeatMode.Restart),
-        label = "welcomeProgress",
+    // An endless "chasing" ring: one clock drives it, see [chaseArc].
+    val chaseClock = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = CHASE_LOOP_MS,
+        animationSpec = infiniteRepeatable(tween(durationMillis = CHASE_LOOP_MS.toInt(), easing = LinearEasing), RepeatMode.Restart),
+        label = "welcomeChase",
     )
     // The phone flips face down, holds, and flips back — the whole idea in one icon.
-    val flip by transition.animateFloat(
+    val flip = transition.animateFloat(
         initialValue = 0f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
             keyframes {
-                durationMillis = 4_000
+                // Rests about 2.2 s on each side; each turn takes 0.7 s.
+                durationMillis = 5_800
                 0f at 0
-                0f at 600 using FastOutSlowInEasing
-                180f at 1_300
-                180f at 3_200 using FastOutSlowInEasing
-                360f at 3_900
+                0f at 2_000 using FastOutSlowInEasing
+                180f at 2_700
+                180f at 4_900 using FastOutSlowInEasing
+                360f at 5_600
+                // Hold to the end: otherwise the last stretch runs from 360 back to 0, spinning
+                // the phone right round in a single frame.
+                360f at 5_800
             },
         ),
         label = "welcomeFlip",
     )
 
     Spacer(modifier = Modifier.height(16.dp))
-    FocusRing(progress = 0f, progressProvider = { progress.value }, animate = true, modifier = Modifier.size(220.dp)) {
-        Icon(
-            Icons.Filled.Smartphone,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .size(72.dp)
-                .graphicsLayer {
-                    rotationX = flip
-                    cameraDistance = 12f * density
-                    // Dim the "back" of the phone while it's face down.
-                    alpha = if (flip % 360f in 90f..270f) 0.45f else 1f
-                },
-        )
+    FocusRing(
+        progress = 0f,
+        progressProvider = { chaseArc(chaseClock.value).second / 360f },
+        rotationProvider = { chaseArc(chaseClock.value).first },
+        animate = true,
+        modifier = Modifier.size(220.dp),
+    ) {
+        PhoneFlip(angle = { flip.value }, modifier = Modifier.size(110.dp))
     }
     Spacer(modifier = Modifier.height(32.dp))
     Text(

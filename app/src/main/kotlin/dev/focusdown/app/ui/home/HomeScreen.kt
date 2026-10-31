@@ -24,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AllInclusive
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
@@ -66,7 +65,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -86,6 +84,7 @@ import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.ui.components.FocusRing
+import dev.focusdown.app.ui.components.PhoneFlip
 import dev.focusdown.app.ui.components.ScreenTitle
 import android.text.format.DateFormat
 import java.util.Date
@@ -778,23 +777,13 @@ private fun WaitingToStartContent(
             ) {
                 if (untimed) {
                     // A phone that keeps flipping over: shows exactly what to do.
-                    val flip by rememberInfiniteTransition(label = "insistFlip").animateFloat(
+                    val flip = rememberInfiniteTransition(label = "insistFlip").animateFloat(
                         initialValue = 0f,
                         targetValue = 180f,
                         animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
                         label = "insistFlipAngle",
                     )
-                    Icon(
-                        Icons.Filled.Smartphone,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .size(size / 3)
-                            .graphicsLayer {
-                                rotationX = flip
-                                cameraDistance = 12f * density
-                            },
-                    )
+                    PhoneFlip(angle = { flip.value }, modifier = Modifier.size(size / 2))
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("$secondsLeft", style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)

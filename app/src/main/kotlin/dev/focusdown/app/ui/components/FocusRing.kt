@@ -59,6 +59,8 @@ fun FocusRing(
      * ring isn't rebuilt each frame. Overrides [progress], with no smoothing of its own.
      */
     progressProvider: (() -> Float)? = null,
+    /** Turns the whole ring clockwise by this many degrees, read only while drawing. */
+    rotationProvider: (() -> Float)? = null,
     content: @Composable BoxScope.() -> Unit = {},
 ) {
     val animatedProgress = animateFloatAsState(
@@ -84,7 +86,11 @@ fun FocusRing(
         val wavePath = remember { Path() }
         Canvas(modifier = Modifier.fillMaxSize()) {
             val p = progressProvider?.invoke()?.coerceIn(0f, 1f) ?: animatedProgress.value
-            drawRing(p, color, trackColor, ring, phase?.value ?: 0f, wavePath)
+            val turn = rotationProvider?.invoke() ?: 0f
+            // Shift the wave back by the turn, so its crests stay put on screen while the arc
+            // moves round, instead of the whole squiggle crawling along with it.
+            val wavePhase = (phase?.value ?: 0f) - ring.waveCount * Math.toRadians(turn.toDouble()).toFloat()
+            rotate(degrees = turn) { drawRing(p, color, trackColor, ring, wavePhase, wavePath) }
         }
         content()
     }

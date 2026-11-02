@@ -99,6 +99,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Quick Settings tile: a tap starts the default session set in Settings. -->
+        <service
+            android:name=".tile.FocusTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Long-press on the tile: a sheet to pick this session's minutes, category and options. -->
+        <activity
+            android:name=".tile.TileSheetActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="dev.focusdown.app.tile"
+            android:theme="@style/Theme.FaceDownOSS.Sheet">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+        </activity>
+
         <!-- The running timer over the lock screen; opened by FocusForegroundService. -->
         <activity
             android:name=".ui.lockscreen.LockScreenActivity"

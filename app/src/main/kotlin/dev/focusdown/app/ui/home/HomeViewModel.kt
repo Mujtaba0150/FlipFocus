@@ -21,6 +21,7 @@ import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.domain.model.SessionCategory
+import dev.focusdown.app.ui.components.resolve
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.service.FocusForegroundService
@@ -217,10 +218,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * A session from the Timer widget: its own duration and options, and no category until
-     * it ends. Ignored if a session is already under way.
+     * A session from the Timer widget or the Quick Settings tile: its own duration and
+     * options. The tile names a category; a widget session has none until it ends. Ignored if
+     * a session is already under way.
      */
-    fun startWidgetSession(minutes: Int, overtime: Boolean, dnd: Boolean, noPause: Boolean) {
+    fun startWidgetSession(minutes: Int, overtime: Boolean, dnd: Boolean, noPause: Boolean, categoryId: String? = null) {
         viewModelScope.launch {
             // Right after the app opens the bind may not be through yet, and phase would still
             // read Idle even with a session running — so check the service's own state.
@@ -233,8 +235,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     // DND only actually switches on with the access granted.
                     dndEnabled = dnd && dndController.hasAccess(),
                     noPauseEnabled = noPause,
-                    categoryRequired = true,
+                    categoryRequired = categoryId == null,
                 ),
+                // A deleted category falls back to the first one, as on the Timer screen.
+                category = categoryId?.let { id -> repository.categories.first().resolve(id) },
             )
         }
     }
@@ -290,11 +294,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      * lifetime), then tells it to begin — using the binder if it's already connected, or a
      * one-shot connection if the bind from [init] hasn't completed yet.
      */
-    private fun startService(config: SessionConfig) {
+    private fun startService(config: SessionConfig, category: SessionCategory? = null) {
         val context = getApplication<Application>()
         ContextCompat.startForegroundService(context, serviceIntent(context))
 
-        val category = selectedCategory.value
+        val category = category ?: selectedCategory.value
         val binder = serviceBinder
         if (binder != null) {
             binder.service.start(config, category)

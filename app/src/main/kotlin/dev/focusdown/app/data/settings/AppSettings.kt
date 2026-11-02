@@ -54,6 +54,15 @@ data class RingSettings(
     val fade: Boolean = true,
 )
 
+/** What a plain tap on the Quick Settings tile starts. */
+data class TileDefaults(
+    val minutes: Int = 25,
+    val categoryId: String = "focus",
+    val overtime: Boolean = false,
+    val dnd: Boolean = false,
+    val noPause: Boolean = false,
+)
+
 data class AppSettings(
     // Timer options
     val playSound: Boolean = true,
@@ -65,6 +74,7 @@ data class AppSettings(
     val noPauseEnabled: Boolean = false,
     /** Show the running timer over the lock screen (needs "Display over other apps"). */
     val lockScreenEnabled: Boolean = false,
+    val tile: TileDefaults = TileDefaults(),
 
     // Appearance
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

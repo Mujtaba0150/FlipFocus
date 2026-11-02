@@ -174,7 +174,7 @@ private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit
             }
             is WidgetLaunch.StartTimer -> {
                 selectedTab = AppTab.TIMER
-                homeViewModel.startWidgetSession(widgetLaunch.minutes, widgetLaunch.overtime, widgetLaunch.dnd, widgetLaunch.noPause)
+                homeViewModel.startWidgetSession(widgetLaunch.minutes, widgetLaunch.overtime, widgetLaunch.dnd, widgetLaunch.noPause, widgetLaunch.categoryId)
             }
         }
         onLaunchHandled()

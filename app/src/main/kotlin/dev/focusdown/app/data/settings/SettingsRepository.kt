@@ -55,6 +55,13 @@ class SettingsRepository(context: Context) {
             overtimeEnabled = this[Keys.OVERTIME] ?: defaults.overtimeEnabled,
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
+            tile = TileDefaults(
+                minutes = this[Keys.TILE_MINUTES] ?: defaults.tile.minutes,
+                categoryId = this[Keys.TILE_CATEGORY] ?: defaults.tile.categoryId,
+                overtime = this[Keys.TILE_OVERTIME] ?: defaults.tile.overtime,
+                dnd = this[Keys.TILE_DND] ?: defaults.tile.dnd,
+                noPause = this[Keys.TILE_NO_PAUSE] ?: defaults.tile.noPause,
+            ),
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
             gridLayout = enumOrDefault(this[Keys.GRID_LAYOUT], defaults.gridLayout),
             markMonthStarts = this[Keys.MARK_MONTH_STARTS] ?: defaults.markMonthStarts,
@@ -86,6 +93,11 @@ class SettingsRepository(context: Context) {
         this[Keys.OVERTIME] = s.overtimeEnabled
         this[Keys.NO_PAUSE] = s.noPauseEnabled
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
+        this[Keys.TILE_MINUTES] = s.tile.minutes
+        this[Keys.TILE_CATEGORY] = s.tile.categoryId
+        this[Keys.TILE_OVERTIME] = s.tile.overtime
+        this[Keys.TILE_DND] = s.tile.dnd
+        this[Keys.TILE_NO_PAUSE] = s.tile.noPause
         this[Keys.THEME_MODE] = s.themeMode.name
         this[Keys.GRID_LAYOUT] = s.gridLayout.name
         this[Keys.MARK_MONTH_STARTS] = s.markMonthStarts
@@ -124,6 +136,11 @@ class SettingsRepository(context: Context) {
         val OVERTIME = booleanPreferencesKey("overtime_enabled")
         val NO_PAUSE = booleanPreferencesKey("no_pause_enabled")
         val LOCK_SCREEN = booleanPreferencesKey("lock_screen_view")
+        val TILE_MINUTES = intPreferencesKey("tile_minutes")
+        val TILE_CATEGORY = stringPreferencesKey("tile_category")
+        val TILE_OVERTIME = booleanPreferencesKey("tile_overtime")
+        val TILE_DND = booleanPreferencesKey("tile_dnd")
+        val TILE_NO_PAUSE = booleanPreferencesKey("tile_no_pause")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val GRID_LAYOUT = stringPreferencesKey("grid_layout")
         val MARK_MONTH_STARTS = booleanPreferencesKey("mark_month_starts")

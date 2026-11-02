@@ -108,6 +108,9 @@ import dev.focusdown.app.data.settings.PaletteStyleOption
 import dev.focusdown.app.data.settings.RingStyle
 import dev.focusdown.app.data.settings.ThemeMode
 import dev.focusdown.app.ui.components.FocusRing
+import dev.focusdown.app.ui.components.SessionSetupForm
+import dev.focusdown.app.data.settings.TileDefaults
+import androidx.compose.material.icons.filled.TouchApp
 import dev.focusdown.app.ui.components.ScreenTitle
 import dev.focusdown.app.ui.components.SectionLabel
 import dev.focusdown.app.ui.components.SettingsGroup
@@ -138,6 +141,7 @@ private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 private enum class SettingsPage(val parent: SettingsPage? = null) {
     MAIN,
     TIMER(MAIN),
+    TILE(MAIN),
     DURATIONS(MAIN),
     CATEGORIES(MAIN),
     APPEARANCE(MAIN),
@@ -187,6 +191,7 @@ fun SettingsRoute(
                     onReplayIntro = { viewModel.update { it.copy(onboardingCompleted = false, toursSeen = emptySet()) } },
                 )
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
+                SettingsPage.TILE -> TilePage(current, viewModel, back)
                 SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
                 SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
                 SettingsPage.APPEARANCE -> AppearanceMenu(
@@ -226,6 +231,7 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
         SectionLabel(stringResource(R.string.preferences))
         SettingsGroup {
             SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
+            SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) })
             SettingsRow(Icons.Filled.Timer, stringResource(R.string.durations), stringResource(R.string.durations_row_subtitle), onClick = { onNavigate(SettingsPage.DURATIONS) }, modifier = Modifier.spotlightTarget("settings.durations"))
             SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
             SettingsRow(Icons.Filled.Palette, stringResource(R.string.appearance), stringResource(R.string.appearance_subtitle), onClick = { onNavigate(SettingsPage.APPEARANCE) }, modifier = Modifier.spotlightTarget("settings.appearance"))
@@ -295,6 +301,47 @@ private fun LanguagePickerDialog(onDismiss: () -> Unit) {
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+// ---- Quick Settings tile ----------------------------------------------------------------
+
+/** What a tap on the Quick Settings tile starts; saved as it changes. */
+@Composable
+private fun TilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val presets by viewModel.presetMinutes.collectAsState()
+    val categories by viewModel.categories.collectAsState()
+    val tile = settings.tile
+    val save = { change: (TileDefaults) -> TileDefaults -> viewModel.update { it.copy(tile = change(it.tile)) } }
+
+    Column {
+        SubPageHeader(stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onBack)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.tile_settings_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        SessionSetupForm(
+            minutes = tile.minutes,
+            categoryId = tile.categoryId,
+            overtime = tile.overtime,
+            // Shown off without DND access, since it couldn't switch on anyway.
+            dnd = tile.dnd && viewModel.hasDndAccess(),
+            noPause = tile.noPause,
+            presets = presets,
+            categories = categories,
+            hasDndAccess = viewModel::hasDndAccess,
+            onOpenDndSettings = { context.startActivity(viewModel.dndAccessSettingsIntent()) },
+            // An empty field isn't saved; the last amount stays until a new one is typed.
+            onMinutesChange = { minutes -> minutes?.let { m -> save { it.copy(minutes = m) } } },
+            onCategoryChange = { id -> save { it.copy(categoryId = id) } },
+            onOvertimeChange = { on -> save { it.copy(overtime = on) } },
+            onDndChange = { on -> save { it.copy(dnd = on) } },
+            onNoPauseChange = { on -> save { it.copy(noPause = on) } },
+        )
+    }
 }
 
 // ---- Timer options ----------------------------------------------------------------------

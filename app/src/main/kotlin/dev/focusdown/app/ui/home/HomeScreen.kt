@@ -293,7 +293,7 @@ private fun HomeScreen(
  * separated enough to read as its own group rather than one continuous block.
  */
 @Composable
-private fun SetupContent(
+internal fun SetupContent(
     overtimeEnabled: Boolean,
     dndEnabled: Boolean,
     noPauseEnabled: Boolean,
@@ -308,6 +308,11 @@ private fun SetupContent(
     dndAccessSettingsIntent: () -> Intent,
     onPresetSelected: (Int) -> Unit,
     onFreehandSelected: () -> Unit,
+    /** Shown at the top in portrait; `null` leaves it out. */
+    title: String? = stringResource(R.string.tab_timer),
+    initialMinutes: Int? = presetMinutes.firstOrNull(),
+    /** The Quick Settings tile's sheet only starts timed sessions, so it hides Freehand. */
+    showFreehand: Boolean = true,
 ) {
     val context = LocalContext.current
     var showDndAccessDialog by rememberSaveable { mutableStateOf(false) }
@@ -320,7 +325,7 @@ private fun SetupContent(
         }
     }
 
-    var selectedMinutes by rememberSaveable { mutableStateOf(presetMinutes.firstOrNull()) }
+    var selectedMinutes by rememberSaveable { mutableStateOf(initialMinutes) }
     // Tapping the number in the ring sets a one-off duration that isn't saved as a preset.
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -430,7 +435,7 @@ private fun SetupContent(
                 }
             }
 
-            Box(
+            if (showFreehand) Box(
                 modifier = Modifier
                     .size(56.dp)
                     .spotlightTarget("timer.freehand"),
@@ -477,8 +482,10 @@ private fun SetupContent(
                     .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                ScreenTitle(stringResource(R.string.tab_timer))
-                Spacer(modifier = Modifier.height(16.dp))
+                if (title != null) {
+                    ScreenTitle(title)
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
                 heroBlock(250.dp)
                 Spacer(modifier = Modifier.weight(1f))
                 controlsBlock(24.dp)

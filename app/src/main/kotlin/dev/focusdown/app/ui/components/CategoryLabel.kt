@@ -21,6 +21,10 @@ fun SessionCategory.displayLabel(): String =
 fun SessionCategory?.displayLabelOrUncategorized(): String =
     this?.displayLabel() ?: stringResource(R.string.uncategorized)
 
+/** [displayLabel] outside Compose, e.g. for the Quick Settings tile. */
+fun SessionCategory.displayLabel(context: android.content.Context): String =
+    builtInLabelRes()?.let(context::getString) ?: label
+
 @StringRes
 private fun SessionCategory.builtInLabelRes(): Int? {
     val builtIn = DefaultCategories.all.firstOrNull { it.id == id } ?: return null

@@ -479,6 +479,13 @@
     <string name="widget_today_description">How long you\'ve focused today, and this week</string>
     <string name="widget_streak_name">Focus streak</string>
     <string name="widget_streak_description">Your current day streak, and your best</string>
+    <string name="tile_label">Focus</string>
+    <!-- Quick Settings tile subtitle: minutes, then category. -->
+    <string name="tile_subtitle">%1$d min · %2$s</string>
+    <string name="tile_sheet_title">Start a session</string>
+    <string name="tile_settings">Quick Settings tile</string>
+    <string name="tile_settings_subtitle">What a tap on the tile starts</string>
+    <string name="tile_settings_hint">Tap the tile to start this session. Long-press it to pick a different one first.</string>
     <string name="widget_timer_name">Focus timer</string>
     <string name="widget_timer_description">Starts a focus session of a set length with one tap</string>
     <string name="widget_grid_name">Consistency grid</string>

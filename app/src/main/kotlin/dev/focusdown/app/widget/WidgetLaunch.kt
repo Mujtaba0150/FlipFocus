@@ -14,8 +14,17 @@ sealed interface WidgetLaunch {
     /** Grid widget: open the Stats tab at the consistency grid. */
     data object OpenStatsGrid : WidgetLaunch
 
-    /** Timer widget: start a session of [minutes] with that widget's own options. */
-    data class StartTimer(val minutes: Int, val overtime: Boolean, val dnd: Boolean, val noPause: Boolean) : WidgetLaunch
+    /**
+     * Timer widget or Quick Settings tile: start a session of [minutes] with its own options.
+     * [categoryId] is set by the tile; a widget session has none and is asked for one at the end.
+     */
+    data class StartTimer(
+        val minutes: Int,
+        val overtime: Boolean,
+        val dnd: Boolean,
+        val noPause: Boolean,
+        val categoryId: String? = null,
+    ) : WidgetLaunch
 
     companion object {
         private const val ACTION_OPEN_STATS = "dev.focusdown.app.widget.OPEN_STATS"
@@ -25,6 +34,7 @@ sealed interface WidgetLaunch {
         private const val EXTRA_OVERTIME = "overtime"
         private const val EXTRA_DND = "dnd"
         private const val EXTRA_NO_PAUSE = "no_pause"
+        private const val EXTRA_CATEGORY = "category"
 
         fun from(intent: Intent): WidgetLaunch? = when (intent.action) {
             ACTION_OPEN_STATS -> OpenStats
@@ -35,6 +45,7 @@ sealed interface WidgetLaunch {
                     overtime = intent.getBooleanExtra(EXTRA_OVERTIME, false),
                     dnd = intent.getBooleanExtra(EXTRA_DND, false),
                     noPause = intent.getBooleanExtra(EXTRA_NO_PAUSE, false),
+                    categoryId = intent.getStringExtra(EXTRA_CATEGORY),
                 )
             }
             else -> null
@@ -53,6 +64,24 @@ sealed interface WidgetLaunch {
                 .putExtra(EXTRA_OVERTIME, config.overtime)
                 .putExtra(EXTRA_DND, config.dnd)
                 .putExtra(EXTRA_NO_PAUSE, config.noPause)
+
+        /** The Quick Settings tile (tap, or Start in its sheet): a session with a category. */
+        fun startTileIntent(
+            context: Context,
+            minutes: Int,
+            categoryId: String,
+            overtime: Boolean,
+            dnd: Boolean,
+            noPause: Boolean,
+        ): Intent =
+            appIntent(context)
+                .setAction(ACTION_START_TIMER)
+                .setData(Uri.parse("facedown://tile/timer"))
+                .putExtra(EXTRA_MINUTES, minutes)
+                .putExtra(EXTRA_CATEGORY, categoryId)
+                .putExtra(EXTRA_OVERTIME, overtime)
+                .putExtra(EXTRA_DND, dnd)
+                .putExtra(EXTRA_NO_PAUSE, noPause)
 
         /** Brings the app's existing screen forward (it gets the request in onNewIntent) rather than stacking a new one. */
         private fun appIntent(context: Context) = Intent(context, MainActivity::class.java)

@@ -7,6 +7,13 @@
     -->
     <style name="Theme.FaceDownOSS" parent="Theme.AppCompat.DayNight.NoActionBar" />
 
+    <!-- See-through window for the Quick Settings tile's sheet, so it floats over the last screen. -->
+    <style name="Theme.FaceDownOSS.Sheet">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <!-- The launch screen: the ring logo, shown until the stored settings have loaded. -->
     <style name="Theme.FaceDownOSS.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/logo_background</item>

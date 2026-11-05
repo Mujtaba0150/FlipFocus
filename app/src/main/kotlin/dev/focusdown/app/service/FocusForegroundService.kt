@@ -2,6 +2,13 @@ package dev.focusdown.app.service
 
 import android.app.Notification
 import android.app.NotificationChannel
+import java.time.LocalDate
+import dev.focusdown.app.data.goals.GoalHistory
+import java.time.ZoneId
+import java.time.Instant
+import dev.focusdown.app.widget.WidgetLaunch
+import androidx.core.app.NotificationManagerCompat
+import android.annotation.SuppressLint
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
@@ -69,6 +76,7 @@ class FocusForegroundService : LifecycleService() {
     private val settingsRepository by lazy { SettingsRepository(this) }
     private val backupManager by lazy { BackupManager(this) }
     private val pendingStore by lazy { PendingSessionStore(this) }
+    private val goalHistory by lazy { GoalHistory(this) }
 
     val engine: FocusTimerEngine by lazy {
         FocusTimerEngine(scope = lifecycleScope, orientationFlow = orientationSource.observe())
@@ -83,6 +91,10 @@ class FocusForegroundService : LifecycleService() {
      */
     val categoryRequired: StateFlow<Boolean> = mutableCategoryRequired.asStateFlow()
     private var lockScreenEnabled = false
+
+    private val mutableGoalReached = MutableStateFlow(false)
+    /** The session that just finished took its day past the daily goal (for the result dialog). */
+    val goalReached: StateFlow<Boolean> = mutableGoalReached.asStateFlow()
 
     /** The screen going off mid-run is when the lock-screen view is put in place. */
     private val screenOffReceiver = object : BroadcastReceiver() {
@@ -139,6 +151,7 @@ class FocusForegroundService : LifecycleService() {
     fun start(config: SessionConfig, category: SessionCategory) {
         activeConfig = config
         mutableCategoryRequired.value = config.categoryRequired
+        mutableGoalReached.value = false
         alertedForTarget = false
         engine.start(config, category)
     }
@@ -174,6 +187,10 @@ class FocusForegroundService : LifecycleService() {
                 val target = activeConfig?.targetSeconds
                 if (target != null && phase.result.focusedSeconds >= target) alertTargetReached()
                 // The onboarding test drive is never saved (or backed up).
+                if (activeConfig?.practice != true) {
+                    // Before it's saved, so the day's total doesn't count this session twice.
+                    lifecycleScope.launch { checkDailyGoal(phase.result.startedAtEpochMillis, phase.result.focusedSeconds) }
+                }
                 if (activeConfig?.categoryRequired == true) {
                     // Widget session: waits for a category before it's saved (and backed up).
                     lifecycleScope.launch {
@@ -201,6 +218,59 @@ class FocusForegroundService : LifecycleService() {
                 startForeground(NOTIFICATION_ID, buildNotification(phase))
             }
         }
+    }
+
+    // ---- Daily goal ---------------------------------------------------------------------
+
+    /**
+     * Whether this session took its day from short of the daily goal to past it; if so, the
+     * result dialog says so and a notification goes up. Widget sessions waiting for a category
+     * already count toward the day.
+     */
+    private suspend fun checkDailyGoal(startedAtEpochMillis: Long, focusedSeconds: Long) {
+        val zone = ZoneId.systemDefault()
+        val day = Instant.ofEpochMilli(startedAtEpochMillis).atZone(zone).toLocalDate()
+        goalHistory.saveUpToToday()
+        val goal = goalHistory.goalDays.first().secondsFor(day, LocalDate.now(zone))
+        if (goal <= 0) return
+        val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
+        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val saved = repository.sessions.first().filter { it.startedAtEpochMillis in dayStart until dayEnd }.sumOf { it.focusedSeconds }
+        val pending = pendingStore.pending.first().filter { it.startedAtEpochMillis in dayStart until dayEnd }.sumOf { it.focusedSeconds }
+        val before = saved + pending
+        if (before < goal && before + focusedSeconds >= goal) {
+            mutableGoalReached.value = true
+            notifyGoalReached(goal)
+        }
+    }
+
+    private fun notifyGoalReached(goalSeconds: Long) {
+        val manager = NotificationManagerCompat.from(this)
+        if (!manager.areNotificationsEnabled()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(GOAL_CHANNEL_ID, getString(R.string.goal_channel_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = getString(R.string.goal_channel_description)
+                },
+            )
+        }
+        val openStats = PendingIntent.getActivity(this, 0, WidgetLaunch.openStatsIntent(this), PendingIntent.FLAG_IMMUTABLE)
+        val hours = goalSeconds / 3600
+        val minutes = (goalSeconds % 3600) / 60
+        val goalText = when {
+            hours > 0 && minutes > 0 -> getString(R.string.duration_h_m, hours.toInt(), minutes.toInt())
+            hours > 0 -> getString(R.string.duration_h, hours.toInt())
+            else -> getString(R.string.duration_m, minutes.toInt())
+        }
+        val notification = NotificationCompat.Builder(this, GOAL_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_tile)
+            .setContentTitle(getString(R.string.goal_reached))
+            .setContentText(getString(R.string.goal_reached_body, goalText))
+            .setContentIntent(openStats)
+            .setAutoCancel(true)
+            .build()
+        @SuppressLint("MissingPermission") // checked above: areNotificationsEnabled()
+        manager.notify(GOAL_NOTIFICATION_ID, notification)
     }
 
     // ---- "Timer finished" alert --------------------------------------------------------
@@ -320,6 +390,8 @@ class FocusForegroundService : LifecycleService() {
         const val TAG = "FocusService"
         const val CHANNEL_ID = "focus_session"
         const val NOTIFICATION_ID = 1001
+        const val GOAL_CHANNEL_ID = "daily_goal"
+        const val GOAL_NOTIFICATION_ID = 1002
         const val MAX_TONE_MILLIS = 6_000L
     }
 }

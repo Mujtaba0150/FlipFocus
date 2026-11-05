@@ -31,6 +31,9 @@ val LocalGridLayout = staticCompositionLocalOf { GridLayout.RECENT }
 /** Colour that rings the 1st of each month in the consistency grid, or null when that's off. */
 val LocalMonthStartColor = staticCompositionLocalOf<Color?> { null }
 
+/** Whether the consistency grid marks days that met their daily goal. */
+val LocalShowGoalDots = staticCompositionLocalOf { true }
+
 /**
  * Turns a seed colour (a preset or a picked hue) into the colour it actually becomes as an
  * accent — through the chosen palette style and light/dark theme — so a colour picked for
@@ -91,6 +94,7 @@ fun FaceDownOssTheme(
             }
             CompositionLocalProvider(
                 LocalMonthStartColor provides monthStart,
+                LocalShowGoalDots provides settings.showGoalDots,
                 LocalSeedToColor provides seedToColor,
                 content = content,
             )

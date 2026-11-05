@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import dev.focusdown.app.data.local.AppDatabase
+import dev.focusdown.app.data.goals.GoalHistory
+import dev.focusdown.app.data.repository.BackupGoalDay
 import dev.focusdown.app.data.repository.BackupSession
 import dev.focusdown.app.data.repository.BackupSnapshot
 import dev.focusdown.app.data.repository.SessionRepository
@@ -26,14 +28,18 @@ import dev.focusdown.app.R
 class BackupManager(private val context: Context) {
 
     private val repository = SessionRepository(AppDatabase.getInstance(context))
+    private val goalHistory = GoalHistory(context)
+
+    /** Up to date, goal days included. */
+    private suspend fun snapshot() = goalHistory.saveUpToToday().let { repository.snapshot() }
 
     suspend fun exportJson(target: Uri) = withContext(Dispatchers.IO) {
-        val json = encode(repository.snapshot())
+        val json = encode(snapshot())
         writeText(target, json)
     }
 
     suspend fun exportCsv(target: Uri) = withContext(Dispatchers.IO) {
-        val snapshot = repository.snapshot()
+        val snapshot = snapshot()
         val labels = snapshot.categories.associate { it.id to it.label }
         val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
         val csv = buildString {
@@ -67,7 +73,7 @@ class BackupManager(private val context: Context) {
         val file = folder.findFile(AUTO_BACKUP_FILE_NAME)
             ?: folder.createFile("application/json", AUTO_BACKUP_FILE_NAME)
             ?: error(context.getString(R.string.error_create_backup_file))
-        writeText(file.uri, encode(repository.snapshot()))
+        writeText(file.uri, encode(snapshot()))
     }
 
     private fun writeText(target: Uri, text: String) {
@@ -106,6 +112,12 @@ class BackupManager(private val context: Context) {
                 }
             },
         )
+        root.put(
+            "goalDays",
+            JSONArray().apply {
+                snapshot.goalDays.forEach { put(JSONObject().put("date", it.date).put("goalSeconds", it.goalSeconds)) }
+            },
+        )
         return root.toString(2)
     }
 
@@ -126,7 +138,12 @@ class BackupManager(private val context: Context) {
                 notes = it.optStringOrNull("notes"),
             )
         }
-        return BackupSnapshot(categories, presets, sessions)
+        val goalDays = root.optJSONArray("goalDays").objects().mapNotNull {
+            val date = it.optString("date")
+            // Skips anything that isn't a real date.
+            if (runCatching { java.time.LocalDate.parse(date) }.isFailure) null else BackupGoalDay(date, it.optLong("goalSeconds", 0L).coerceAtLeast(0L))
+        }
+        return BackupSnapshot(categories, presets, sessions, goalDays)
     }
 
     private fun JSONArray?.objects(): List<JSONObject> =

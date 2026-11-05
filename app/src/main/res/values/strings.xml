@@ -125,6 +125,20 @@
 
     <!-- Stats -->
     <string name="day_streak">Day streak</string>
+    <!-- Timer screen goal bar: "Today: 1h 20m of 2h". -->
+    <string name="goal_bar_description">Today: %1$s of %2$s</string>
+    <string name="goal_reached">Daily goal reached</string>
+    <string name="goal_reached_body">You\'ve focused %1$s today.</string>
+    <string name="goal_channel_name">Daily goal</string>
+    <string name="goal_channel_description">When a session takes you past the day\'s focus goal</string>
+    <string name="show_goal_dots">Mark goal days</string>
+    <string name="show_goal_dots_subtitle">A dot on days that reached their goal</string>
+    <string name="show_goal_bar">Goal bar</string>
+    <string name="show_goal_bar_subtitle">Today\'s progress toward the daily goal, beside the Timer ring</string>
+    <string name="streak_short">Streak</string>
+    <string name="goal_streak_short">Goal</string>
+    <!-- Stats Today card with a goal: "of 2h". -->
+    <string name="today_of_goal">of %1$s</string>
     <string name="best_streak">Best: %1$d</string>
     <string name="today">Today</string>
     <string name="this_week_footnote">This week: %1$s</string>
@@ -479,6 +493,12 @@
     <string name="widget_today_description">How long you\'ve focused today, and this week</string>
     <string name="widget_streak_name">Focus streak</string>
     <string name="widget_streak_description">Your current day streak, and your best</string>
+    <string name="daily_goal">Daily goal</string>
+    <string name="daily_goal_subtitle">A focus target for each day of the week</string>
+    <string name="daily_goal_hint">Days without a goal are skipped by the goal streak, never counted as missed. Changing a goal only applies from today on; past days keep the goal they had.</string>
+    <string name="every_day">Every day</string>
+    <string name="goal_varies">Varies by day</string>
+    <string name="no_goal">No goal</string>
     <string name="tile_label">Focus</string>
     <!-- Quick Settings tile subtitle: minutes, then category. -->
     <string name="tile_subtitle">%1$d min · %2$s</string>
@@ -486,6 +506,8 @@
     <string name="tile_settings">Quick Settings tile</string>
     <string name="tile_settings_subtitle">What a tap on the tile starts</string>
     <string name="tile_settings_hint">Tap the tile to start this session. Long-press it to pick a different one first.</string>
+    <!-- Today widget with a goal: "Today · of 2h". -->
+    <string name="widget_today_of_goal">Today · of %1$s</string>
     <string name="widget_timer_name">Focus timer</string>
     <string name="widget_timer_description">Starts a focus session of a set length with one tap</string>
     <string name="widget_grid_name">Consistency grid</string>

@@ -1,5 +1,7 @@
 package dev.focusdown.app.ui.settings
 
+import dev.focusdown.app.data.goals.GoalHistory
+import dev.focusdown.app.domain.stats.DailyGoals
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -27,6 +29,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private val sessionRepository = SessionRepository(AppDatabase.getInstance(application))
     private val backupManager = BackupManager(application)
     private val dndController = DoNotDisturbController(application)
+    private val goalHistory = GoalHistory(application)
 
     val settings: StateFlow<AppSettings?> =
         settingsRepository.settings.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -80,6 +83,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch { settingsRepository.update(transform) }
     }
 
+    /** Goal changes go through [GoalHistory], so past days keep the goals they had. */
+    fun updateDailyGoals(change: (DailyGoals) -> DailyGoals) {
+        viewModelScope.launch { goalHistory.changeGoals(change) }
+    }
+
     fun updateRing(transform: (RingSettings) -> RingSettings) {
         viewModelScope.launch { settingsRepository.updateRing(transform) }
     }
@@ -96,6 +104,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             gridLayout = defaults.gridLayout,
             markMonthStarts = defaults.markMonthStarts,
             monthStartColor = defaults.monthStartColor,
+            showGoalBar = defaults.showGoalBar,
+            showGoalDots = defaults.showGoalDots,
         )
     }
 

@@ -1,5 +1,13 @@
 package dev.focusdown.app.ui.home
 
+import androidx.compose.material.icons.filled.Flag
+import dev.focusdown.app.ui.components.formatDurationShort
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
@@ -109,6 +117,8 @@ fun HomeRoute(
     val awaitingCategory by viewModel.awaitingCategory.collectAsState()
     val pendingSessions by viewModel.pendingSessions.collectAsState()
     val pendingHidden by viewModel.pendingHidden.collectAsState()
+    val todayGoal by viewModel.todayGoal.collectAsState()
+    val goalReached by viewModel.goalReached.collectAsState()
 
     // Each time the app comes back, a widget session still waiting for its category is asked about again.
     LifecycleStartEffect(Unit) {
@@ -145,6 +155,8 @@ fun HomeRoute(
         pendingSession = pendingSessions.firstOrNull()?.takeUnless { pendingHidden },
         onSavePending = viewModel::savePendingSession,
         onHidePending = viewModel::hidePending,
+        todayGoal = todayGoal,
+        goalReached = goalReached,
     )
 }
 
@@ -180,6 +192,8 @@ private fun HomeScreen(
     pendingSession: PendingSession?,
     onSavePending: (PendingSession, SessionCategory, String) -> Unit,
     onHidePending: () -> Unit,
+    todayGoal: GoalProgress?,
+    goalReached: Boolean,
 ) {
     // Failed/Completed aren't full screens of their own — the setup screen underneath is
     // always this, so a session ending doesn't feel like hitting a dead end; a dialog just
@@ -200,6 +214,7 @@ private fun HomeScreen(
             dndAccessSettingsIntent = dndAccessSettingsIntent,
             onPresetSelected = onPresetSelected,
             onFreehandSelected = onFreehandSelected,
+            todayGoal = todayGoal,
         )
     }
 
@@ -260,6 +275,7 @@ private fun HomeScreen(
                     onCategorySelected = onCompletedCategoryChanged,
                     onNotesChanged = onCompletedNotesChanged,
                     onDismiss = onDismissResult,
+                    goalReached = goalReached,
                 )
             }
         }
@@ -313,6 +329,8 @@ internal fun SetupContent(
     initialMinutes: Int? = presetMinutes.firstOrNull(),
     /** The Quick Settings tile's sheet only starts timed sessions, so it hides Freehand. */
     showFreehand: Boolean = true,
+    /** Shown as a bar between the session options and the presets; `null` without a goal today. */
+    todayGoal: GoalProgress? = null,
 ) {
     val context = LocalContext.current
     var showDndAccessDialog by rememberSaveable { mutableStateOf(false) }
@@ -472,6 +490,10 @@ internal fun SetupContent(
                         .verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (todayGoal != null) {
+                        GoalBar(todayGoal)
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
                     controlsBlock(12.dp)
                 }
             }
@@ -488,6 +510,11 @@ internal fun SetupContent(
                 }
                 heroBlock(250.dp)
                 Spacer(modifier = Modifier.weight(1f))
+                // Midway between the session options and the presets.
+                if (todayGoal != null) {
+                    GoalBar(todayGoal)
+                    Spacer(modifier = Modifier.weight(1f))
+                }
                 controlsBlock(24.dp)
             }
         }
@@ -527,6 +554,35 @@ internal fun SetupContent(
                 TextButton(onClick = { showDndAccessDialog = false }) { Text(stringResource(R.string.not_now)) }
             },
         )
+    }
+}
+
+/**
+ * Today's progress toward the daily goal: a slim bar that fills from the left, the empty
+ * part showing what's left. Long-press for the numbers.
+ */
+@Composable
+private fun GoalBar(progress: GoalProgress, modifier: Modifier = Modifier) {
+    val description = stringResource(R.string.goal_bar_description, formatDurationShort(progress.doneSeconds), formatDurationShort(progress.goalSeconds))
+    val fraction by animateFloatAsState(progress.fraction, animationSpec = tween(600), label = "goalBar")
+    WithTooltip(tooltipText = description, modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .width(220.dp)
+                .height(8.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.2f))
+                .semantics { contentDescription = description },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(fraction)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+            )
+        }
     }
 }
 
@@ -1246,6 +1302,8 @@ private fun SessionCompleteDialog(
     onDismiss: () -> Unit,
     /** Done with the chosen category and notes; by default it just closes (they're already saved). */
     onDone: (SessionCategory, String) -> Unit = { _, _ -> onDismiss() },
+    /** This session took the day past its goal. */
+    goalReached: Boolean = false,
 ) {
     val categoryRequired = initialCategory == null
     var selectedCategory by remember(key) { mutableStateOf(initialCategory) }
@@ -1259,6 +1317,14 @@ private fun SessionCompleteDialog(
                     .fillMaxWidth(),
             ) {
                 Text(stringResource(R.string.nice_work), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (goalReached) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.goal_reached), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(20.dp))
 

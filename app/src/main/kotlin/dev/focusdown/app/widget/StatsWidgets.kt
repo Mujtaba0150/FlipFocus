@@ -17,6 +17,7 @@ import androidx.glance.LocalSize
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.LinearProgressIndicator
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.appWidgetBackground
@@ -56,12 +57,19 @@ class TodayWidget : GlanceAppWidget() {
         val initial = loadWidgetData(context)
         provideContent {
             val (colors, summary) = liveStats(context, initial)
+            val goal = summary.todayGoalSeconds
             GlanceTheme(colors = colors) {
                 StatCard(
                     icon = R.drawable.ic_widget_today,
-                    label = context.getString(R.string.today),
+                    // With a goal today: "Today · of 2h", and a bar in place of the week's total.
+                    label = if (goal > 0) {
+                        context.getString(R.string.widget_today_of_goal, formatWidgetDuration(context, goal))
+                    } else {
+                        context.getString(R.string.today)
+                    },
                     value = formatWidgetDuration(context, summary.todaySeconds),
                     footnote = context.getString(R.string.this_week_footnote, formatWidgetDuration(context, summary.thisWeekSeconds)),
+                    progress = if (goal > 0) (summary.todaySeconds.toFloat() / goal).coerceIn(0f, 1f) else null,
                     container = GlanceTheme.colors.primaryContainer,
                     content = GlanceTheme.colors.onPrimaryContainer,
                 )
@@ -106,7 +114,9 @@ class StreakWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun liveStats(context: Context, initial: WidgetData): Pair<androidx.glance.color.ColorProviders, StatsSummary> {
     val data = liveWidgetData(context, initial)
     val colors = remember(data.settings) { widgetColors(context, data.settings) }
-    val summary = remember(data.sessions) { StatsCalculator.calculate(data.sessions, LocalDate.now(), ZoneId.systemDefault()) }
+    val summary = remember(data.sessions, data.goalDays) {
+        StatsCalculator.calculate(data.sessions, LocalDate.now(), ZoneId.systemDefault(), data.goalDays)
+    }
     return colors to summary
 }
 
@@ -123,6 +133,8 @@ private fun StatCard(
     footnote: String,
     /** A word after the number in smaller type ("days"). */
     unit: String? = null,
+    /** From 2x2 up, a bar in place of [footnote] (today's progress toward the goal). */
+    progress: Float? = null,
     container: ColorProvider,
     content: ColorProvider,
 ) {
@@ -183,8 +195,18 @@ private fun StatCard(
         Spacer(GlanceModifier.defaultWeight())
         valueRow()
         if (!compact) {
-            Spacer(GlanceModifier.height(2.dp))
-            Text(footnote, style = TextStyle(color = content, fontSize = 13.sp), maxLines = 1)
+            if (progress != null) {
+                Spacer(GlanceModifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = progress,
+                    color = content,
+                    backgroundColor = GlanceTheme.colors.surface,
+                    modifier = GlanceModifier.fillMaxWidth().height(6.dp).cornerRadius(3.dp),
+                )
+            } else {
+                Spacer(GlanceModifier.height(2.dp))
+                Text(footnote, style = TextStyle(color = content, fontSize = 13.sp), maxLines = 1)
+            }
         }
     }
 }

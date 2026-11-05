@@ -9,14 +9,69 @@ import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
-data class HeatmapDay(val date: LocalDate, val seconds: Long, val isFuture: Boolean)
+/** [goalMet]: the day had a goal and reached it. */
+data class HeatmapDay(val date: LocalDate, val seconds: Long, val isFuture: Boolean, val goalMet: Boolean = false)
+
+/**
+ * Daily focus goals as set in Settings, in minutes, Monday..Sunday; 0 means no goal that
+ * day. Past days are judged by [GoalDays] instead, the goals they had at the time.
+ */
+data class DailyGoals(val minutesByWeekday: List<Int> = List(7) { 0 }) {
+    init {
+        require(minutesByWeekday.size == 7) { "One goal per weekday" }
+    }
+
+    /** True once any day has a goal; with none, nothing about goals is shown. */
+    val isSet: Boolean get() = minutesByWeekday.any { it > 0 }
+
+    /** The goal for [date] in seconds, or 0 if that day has none. */
+    fun secondsFor(date: LocalDate): Long = minutesByWeekday[date.dayOfWeek.value - 1] * 60L
+
+    fun isMet(date: LocalDate, seconds: Long): Boolean = secondsFor(date).let { it > 0 && seconds >= it }
+
+    companion object {
+        val NONE = DailyGoals()
+    }
+}
+
+/**
+ * The goal each day had: [saved] days keep the goal they were saved with, so changing the
+ * goals never re-judges them. Days after the last saved one use the [current] goals (they'd
+ * be saved with those), and days before goals were first set have none.
+ */
+data class GoalDays(val saved: Map<LocalDate, Long> = emptyMap(), val current: DailyGoals = DailyGoals.NONE) {
+    private val lastSaved: LocalDate? = saved.keys.maxOrNull()
+
+    /** The goal for [date] in seconds, or 0 if it had none. */
+    fun secondsFor(date: LocalDate, today: LocalDate): Long {
+        saved[date]?.let { return it }
+        // Nothing saved yet: only today follows the current goals.
+        val after = lastSaved ?: today.minusDays(1)
+        return if (date.isAfter(after)) current.secondsFor(date) else 0L
+    }
+
+    fun isMet(date: LocalDate, today: LocalDate, seconds: Long): Boolean =
+        secondsFor(date, today).let { it > 0 && seconds >= it }
+
+    /** Any goal now or in the past. */
+    val isSet: Boolean get() = current.isSet || saved.values.any { it > 0 }
+
+    companion object {
+        val NONE = GoalDays()
+    }
+}
 
 data class CategoryTotal(val category: SessionCategory?, val seconds: Long, val sessions: Int)
 
 data class StatsSummary(
     val currentStreakDays: Int,
     val bestStreakDays: Int,
+    /** Days in a row the goal was met; days without a goal are skipped, not breaks. */
+    val currentGoalStreakDays: Int,
+    val bestGoalStreakDays: Int,
     val todaySeconds: Long,
+    /** Today's goal in seconds, or 0 if today has none. */
+    val todayGoalSeconds: Long,
     val thisMonthSeconds: Long,
     val totalSeconds: Long,
     val sessionCount: Int,
@@ -135,6 +190,7 @@ object StatsCalculator {
         sessions: List<SessionRecord>,
         today: LocalDate,
         zone: ZoneId,
+        goals: GoalDays = GoalDays.NONE,
     ): StatsSummary {
         fun dateOf(s: SessionRecord): LocalDate = Instant.ofEpochMilli(s.startedAtEpochMillis).atZone(zone).toLocalDate()
 
@@ -160,6 +216,8 @@ object StatsCalculator {
             previous = date
         }
 
+        val (currentGoal, bestGoal) = goalStreaks(secondsByDate, today, goals)
+
         val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
         val thisWeek = (0L until 7L).map { secondsByDate[weekStart.plusDays(it)] ?: 0L }
         val lastWeekStart = weekStart.minusWeeks(1)
@@ -169,7 +227,8 @@ object StatsCalculator {
         val heatmap = (0 until HEATMAP_WEEKS).map { week ->
             (0 until 7).map { day ->
                 val date = heatmapStart.plusWeeks(week.toLong()).plusDays(day.toLong())
-                HeatmapDay(date, secondsByDate[date] ?: 0L, isFuture = date.isAfter(today))
+                val seconds = secondsByDate[date] ?: 0L
+                HeatmapDay(date, seconds, isFuture = date.isAfter(today), goalMet = goals.isMet(date, today, seconds))
             }
         }
 
@@ -193,7 +252,10 @@ object StatsCalculator {
         return StatsSummary(
             currentStreakDays = current,
             bestStreakDays = best,
+            currentGoalStreakDays = currentGoal,
+            bestGoalStreakDays = bestGoal,
             todaySeconds = secondsByDate[today] ?: 0L,
+            todayGoalSeconds = goals.secondsFor(today, today),
             thisMonthSeconds = secondsByDate.filterKeys { it.year == today.year && it.month == today.month }.values.sum(),
             totalSeconds = total,
             sessionCount = sessions.size,
@@ -208,5 +270,40 @@ object StatsCalculator {
             bestWeekday = bestWeekday,
             peakHour = peakHour,
         )
+    }
+
+    /**
+     * The current and best goal streaks: days in a row that met their goal. A day without a
+     * goal is skipped (it neither counts nor breaks the run), and today only counts once it's
+     * met — until then the streak carries on from yesterday, like the day streak.
+     */
+    internal fun goalStreaks(secondsByDate: Map<LocalDate, Long>, today: LocalDate, goals: GoalDays): Pair<Int, Int> {
+        if (!goals.isSet) return 0 to 0
+        fun met(date: LocalDate) = goals.isMet(date, today, secondsByDate[date] ?: 0L)
+        fun hasGoal(date: LocalDate) = goals.secondsFor(date, today) > 0
+
+        var current = 0
+        var cursor = if (met(today)) today else today.minusDays(1)
+        val earliest = secondsByDate.keys.minOrNull() ?: return 0 to 0
+        while (!cursor.isBefore(earliest)) {
+            if (hasGoal(cursor)) {
+                if (!met(cursor)) break
+                current++
+            }
+            cursor = cursor.minusDays(1)
+        }
+
+        var best = 0
+        var run = 0
+        var day = earliest
+        while (!day.isAfter(today)) {
+            if (hasGoal(day)) {
+                // Today not met yet isn't a miss.
+                if (met(day)) run++ else if (day != today) run = 0
+                best = maxOf(best, run)
+            }
+            day = day.plusDays(1)
+        }
+        return current to best
     }
 }

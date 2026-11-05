@@ -1,5 +1,7 @@
 package dev.focusdown.app.widget
 
+import dev.focusdown.app.data.goals.GoalHistory
+import dev.focusdown.app.domain.stats.GoalDays
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
@@ -98,12 +100,13 @@ fun formatWidgetDuration(context: Context, totalSeconds: Long): String {
 }
 
 /** What the widgets are drawn from: the app's settings and the session history. */
-data class WidgetData(val settings: AppSettings, val sessions: List<SessionRecord>)
+data class WidgetData(val settings: AppSettings, val sessions: List<SessionRecord>, val goalDays: GoalDays)
 
 /** Read once before a widget's first draw, so it starts with real data. */
 suspend fun loadWidgetData(context: Context) = WidgetData(
     SettingsRepository(context).settings.first(),
     SessionRepository(AppDatabase.getInstance(context)).sessions.first(),
+    GoalHistory(context).goalDays.first(),
 )
 
 /**
@@ -117,7 +120,9 @@ fun liveWidgetData(context: Context, initial: WidgetData): WidgetData {
     val sessionsFlow = remember { SessionRepository(AppDatabase.getInstance(context)).sessions }
     val settings by settingsFlow.collectAsState(initial.settings)
     val sessions by sessionsFlow.collectAsState(initial.sessions)
-    return WidgetData(settings, sessions)
+    val goalDaysFlow = remember { GoalHistory(context).goalDays }
+    val goalDays by goalDaysFlow.collectAsState(initial.goalDays)
+    return WidgetData(settings, sessions, goalDays)
 }
 
 /** Keeps the widgets current: after sessions change, and after Appearance settings change. */
@@ -130,7 +135,7 @@ object WidgetUpdates {
     fun watch(context: Context, database: AppDatabase) {
         val appContext = context.applicationContext
         database.invalidationTracker.addObserver(
-            object : InvalidationTracker.Observer("sessions") {
+            object : InvalidationTracker.Observer("sessions", "goal_days") {
                 override fun onInvalidated(tables: Set<String>) = refresh(appContext, timer = false)
             },
         )

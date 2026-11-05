@@ -22,6 +22,10 @@ import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.ui.components.resolve
+import java.time.ZoneId
+import java.time.LocalDate
+import dev.focusdown.app.domain.stats.StatsCalculator
+import dev.focusdown.app.data.goals.GoalHistory
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.service.FocusForegroundService
@@ -31,6 +35,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -136,6 +143,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         combine(mutableSelectedCategory, categories) { selected, list ->
             list.firstOrNull { it.id == selected.id } ?: list.firstOrNull() ?: selected
         }.stateIn(viewModelScope, SharingStarted.Eagerly, DefaultCategories.FOCUS)
+
+    /** The session that just finished reached the day's goal, for the result dialog. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val goalReached: StateFlow<Boolean> = connectedBinder
+        .flatMapLatest { it?.service?.goalReached ?: flowOf(false) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /**
+     * Today's focus so far against today's goal, or `null` when today has no goal (or the bar is off). Read when
+     * history or the goals change (a new day shows once either does, or the app reopens).
+     */
+    val todayGoal: StateFlow<GoalProgress?> =
+        combine(repository.sessions, GoalHistory(application).goalDays, settingsRepository.settings) { sessions, goalDays, settings ->
+            val zone = ZoneId.systemDefault()
+            val today = LocalDate.now(zone)
+            val goal = goalDays.secondsFor(today, today)
+            // Turned off in Appearance: no bar.
+            if (goal <= 0 || !settings.showGoalBar) {
+                null
+            } else {
+                val done = StatsCalculator.sessionsIn(sessions, today, today.plusDays(1), zone).sumOf { it.focusedSeconds }
+                GoalProgress(done, goal)
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val presetMinutes: StateFlow<List<Int>> = repository.presetMinutes.stateIn(
         scope = viewModelScope,
@@ -359,4 +390,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         const val STOP_TIMEOUT_MILLIS = 5_000L
         val DEFAULT_PRESET_MINUTES = listOf(15, 25, 30, 45, 60)
     }
+}
+
+/** Today's focus [doneSeconds] toward its [goalSeconds]. */
+data class GoalProgress(val doneSeconds: Long, val goalSeconds: Long) {
+    val fraction: Float get() = (doneSeconds.toFloat() / goalSeconds).coerceIn(0f, 1f)
 }

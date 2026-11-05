@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.HourglassBottom
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Button
@@ -135,6 +137,8 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.lerp
 import dev.focusdown.app.data.settings.GridLayout
 import dev.focusdown.app.ui.theme.LocalGridLayout
 import androidx.compose.ui.unit.sp
@@ -147,6 +151,7 @@ import androidx.compose.ui.layout.positionInParent
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import dev.focusdown.app.ui.theme.LocalMonthStartColor
+import dev.focusdown.app.ui.theme.LocalShowGoalDots
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Rect
@@ -170,13 +175,14 @@ fun StatsRoute(
     val savedSummary by viewModel.summary.collectAsState()
     val savedSessions by viewModel.sessions.collectAsState()
     val categories by viewModel.categories.collectAsState()
+    val goals by viewModel.goals.collectAsState()
 
     // During the guided tour the test drive is shown as if it were a session — top of Recent
     // sessions and counted in the numbers — but it's never saved and vanishes when the tour ends.
     val preview = LocalSpotlight.current?.practicePreview
     val sessions = remember(savedSessions, preview) { if (preview != null) listOf(preview) + savedSessions else savedSessions }
-    val previewSummary = remember(sessions, preview) {
-        preview?.let { StatsCalculator.calculate(sessions, LocalDate.now(), ZoneId.systemDefault()) }
+    val previewSummary = remember(sessions, preview, goals) {
+        preview?.let { StatsCalculator.calculate(sessions, LocalDate.now(), ZoneId.systemDefault(), goals) }
     }
     val summary = previewSummary ?: savedSummary
 
@@ -218,6 +224,7 @@ fun StatsRoute(
         StatsOverview(
             modifier = modifier,
             summary = summary,
+            goalsSet = goals.isSet,
             dailyTotals = dailyTotals,
             sessions = sessions,
             scrollState = scrollState,
@@ -257,6 +264,8 @@ private val BAR_MAX_HEIGHT = 100.dp
 private fun StatsOverview(
     modifier: Modifier,
     summary: StatsSummary,
+    /** With goals set, the top row gains a goal streak card and Today shows progress. */
+    goalsSet: Boolean,
     dailyTotals: Map<LocalDate, Long>,
     sessions: List<SessionRecord>,
     scrollState: ScrollState,
@@ -309,19 +318,36 @@ private fun StatsOverview(
                     modifier = Modifier.weight(1f),
                     icon = Icons.Filled.LocalFireDepartment,
                     value = "${summary.currentStreakDays}",
-                    label = stringResource(R.string.day_streak),
+                    label = stringResource(if (goalsSet) R.string.streak_short else R.string.day_streak),
                     footnote = stringResource(R.string.best_streak, summary.bestStreakDays),
                     container = MaterialTheme.colorScheme.primaryContainer,
                     content = MaterialTheme.colorScheme.onPrimaryContainer,
+                    compact = goalsSet,
                 )
+                if (goalsSet) {
+                    HeroStat(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Filled.Flag,
+                        value = "${summary.currentGoalStreakDays}",
+                        label = stringResource(R.string.goal_streak_short),
+                        footnote = stringResource(R.string.best_streak, summary.bestGoalStreakDays),
+                        container = MaterialTheme.colorScheme.tertiaryContainer,
+                        content = MaterialTheme.colorScheme.onTertiaryContainer,
+                        compact = true,
+                    )
+                }
+                val goal = summary.todayGoalSeconds
                 HeroStat(
-                    modifier = Modifier.weight(1f),
+                    // The widest number on the row, so the widest card.
+                    modifier = Modifier.weight(if (goalsSet) 1.4f else 1f),
                     icon = Icons.Filled.Today,
                     value = formatDurationShort(summary.todaySeconds),
-                    label = stringResource(R.string.today),
+                    label = if (goal > 0) stringResource(R.string.today_of_goal, formatDurationShort(goal)) else stringResource(R.string.today),
                     footnote = stringResource(R.string.this_week_footnote, formatDurationShort(summary.thisWeekSeconds)),
                     container = MaterialTheme.colorScheme.secondaryContainer,
                     content = MaterialTheme.colorScheme.onSecondaryContainer,
+                    progress = if (goal > 0) (summary.todaySeconds.toFloat() / goal).coerceIn(0f, 1f) else null,
+                    compact = goalsSet,
                 )
             }
         }
@@ -468,36 +494,58 @@ private fun HeroStat(
     footnote: String,
     container: Color,
     content: Color,
+    /** Shown as a bar in place of [footnote], e.g. today's progress toward the goal. */
+    progress: Float? = null,
+    /** Three cards to a row: less padding and smaller text. */
+    compact: Boolean = false,
 ) {
     // Every card has the same three single-line texts, and fills the row's height, so all
     // four cards are exactly the same size whatever their numbers are.
     Surface(modifier = modifier.fillMaxHeight(), shape = RoundedCornerShape(28.dp), color = container, contentColor = content) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(modifier = Modifier.padding(if (compact) 14.dp else 20.dp)) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(if (compact) 36.dp else 44.dp)
                     .clip(CircleShape)
                     .background(content.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = null)
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(if (compact) 12.dp else 16.dp))
             Text(
                 value,
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (compact) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
                 maxLines = 1,
             )
-            Text(label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                footnote,
-                style = MaterialTheme.typography.bodySmall,
-                color = content.copy(alpha = 0.75f),
+                label,
+                style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (progress != null) {
+                // Same height as a footnote line, so the cards in a row still match.
+                Box(modifier = Modifier.height(16.dp), contentAlignment = Alignment.CenterStart) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        color = content,
+                        trackColor = content.copy(alpha = 0.2f),
+                        drawStopIndicator = {},
+                        modifier = Modifier.fillMaxWidth().height(6.dp),
+                    )
+                }
+            } else {
+                Text(
+                    footnote,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = content.copy(alpha = 0.75f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -531,6 +579,7 @@ private fun YearInPixels(
     weeks: List<List<HeatmapDay>>,
     width: Dp,
     colorOf: (HeatmapDay) -> Color,
+    decorate: DecorateSquare,
     selected: HeatmapDay?,
     selectedOutline: Color,
     onSelect: SquareTapped,
@@ -615,6 +664,7 @@ private fun YearInPixels(
                     val day = byDate[date] ?: HeatmapDay(date, 0, false)
                     val topLeft = Offset(d * strideX, row * strideY + inset)
                     drawRoundRect(colorOf(day), topLeft, Size(w, h), corner)
+                    decorate(day, topLeft, Size(w, h))
                     if (day.date == selected?.date) {
                         drawRoundRect(selectedOutline, topLeft, Size(w, h), corner, style = Stroke(width = 1.dp.toPx()))
                     }
@@ -634,6 +684,7 @@ private fun MonthCalendars(
     weeks: List<List<HeatmapDay>>,
     width: Dp,
     colorOf: (HeatmapDay) -> Color,
+    decorate: DecorateSquare,
     selected: HeatmapDay?,
     selectedOutline: Color,
     onSelect: SquareTapped,
@@ -697,6 +748,7 @@ private fun MonthCalendars(
                                 val topLeft = Offset((slot % 7) * stride, (slot / 7) * stride)
                                 val day = byDate[date] ?: HeatmapDay(date, 0, false)
                                 drawRoundRect(colorOf(day), topLeft, Size(c, c), corner)
+                                decorate(day, topLeft, Size(c, c))
                                 if (date == selected?.date) {
                                     drawRoundRect(selectedOutline, topLeft, Size(c, c), corner, style = Stroke(width = 1.dp.toPx()))
                                 }
@@ -720,6 +772,7 @@ private fun HeatmapStrip(
     cell: Dp,
     gap: Dp,
     colorOf: (HeatmapDay) -> Color,
+    decorate: DecorateSquare,
     selected: HeatmapDay?,
     selectedOutline: Color,
     /** When set, the 1st of each month gets a ring in this colour. */
@@ -773,6 +826,7 @@ private fun HeatmapStrip(
                 if (!day.isFuture) {
                     val topLeft = Offset(column * stride, row * stride)
                     drawRoundRect(colorOf(day), topLeft, Size(cellPx, cellPx), corner)
+                    decorate(day, topLeft, Size(cellPx, cellPx))
                     if (monthStart != null && day.date.dayOfMonth == 1) {
                         // A ring just inside the square, so its focus shading still shows.
                         val ring = maxOf(1.dp.toPx(), cellPx * 0.16f)
@@ -810,6 +864,12 @@ private fun monthLabelColumns(weeks: List<List<HeatmapDay>>, minGap: Int): Set<I
     }
     return kept.filter { it < weeks.size - 1 }.toSet()
 }
+
+/** Draws on top of a day's square (the goal mark): the day, and where its square is. */
+private typealias DecorateSquare = DrawScope.(HeatmapDay, Offset, Size) -> Unit
+
+/** The goal dot: the accent taken most of the way to black, so it shows on every square. */
+internal fun goalDotColor(accent: Color): Color = lerp(accent, Color.Black, 0.55f)
 
 /** A grid square was tapped: the day, the canvas it's drawn on, and its square in that canvas. */
 private typealias SquareTapped = (HeatmapDay, LayoutCoordinates, Rect) -> Unit
@@ -987,6 +1047,7 @@ internal fun ConsistencyGrid(
     sessions: List<SessionRecord> = emptyList(),
     layout: GridLayout = LocalGridLayout.current,
     monthStart: Color? = LocalMonthStartColor.current,
+    showGoalDots: Boolean = LocalShowGoalDots.current,
     onOpenDay: ((LocalDate) -> Unit)? = null,
 ) {
     val shown = remember(weeks, layout) { if (layout == GridLayout.RECENT) weeks.takeLast(RECENT_WEEKS) else weeks }
@@ -1010,6 +1071,13 @@ internal fun ConsistencyGrid(
 
     fun levelOf(seconds: Long): Int = if (seconds <= 0) 0 else ceil(4.0 * seconds / maxSeconds).toInt().coerceIn(1, 4)
     val colorOf: (HeatmapDay) -> Color = { levels[levelOf(it.seconds)] }
+    // Days that met their goal get a dot in a deep shade of the accent, darker than any square.
+    val goalDot = goalDotColor(accent)
+    val decorate: DecorateSquare = { day, topLeft, size ->
+        if (showGoalDots && day.goalMet) {
+            drawCircle(goalDot, radius = size.minDimension * 0.2f, center = Offset(topLeft.x + size.width / 2f, topLeft.y + size.height / 2f))
+        }
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxWidth().onGloballyPositioned { grid[0] = it }) {
         when (layout) {
@@ -1021,17 +1089,17 @@ internal fun ConsistencyGrid(
                 val cell = (maxWidth - gap * (columns - 1)) / columns
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     strips.forEach { strip ->
-                        HeatmapStrip(strip, cell, gap, colorOf, selected, outline, monthStart, onSelect = select)
+                        HeatmapStrip(strip, cell, gap, colorOf, decorate, selected, outline, monthStart, onSelect = select)
                     }
                 }
             }
             GridLayout.YEAR_STRIP, GridLayout.RECENT -> {
                 val gap = if (layout == GridLayout.RECENT) 4.dp else 1.dp
                 val cell = (maxWidth - gap * (shown.size - 1)) / shown.size
-                HeatmapStrip(shown, cell, gap, colorOf, selected, outline, monthStart, onSelect = select)
+                HeatmapStrip(shown, cell, gap, colorOf, decorate, selected, outline, monthStart, onSelect = select)
             }
-            GridLayout.YEAR_IN_PIXELS -> YearInPixels(shown, maxWidth, colorOf, selected, outline, onSelect = select)
-            GridLayout.MONTHS -> MonthCalendars(shown, maxWidth, colorOf, selected, outline, onSelect = select)
+            GridLayout.YEAR_IN_PIXELS -> YearInPixels(shown, maxWidth, colorOf, decorate, selected, outline, onSelect = select)
+            GridLayout.MONTHS -> MonthCalendars(shown, maxWidth, colorOf, decorate, selected, outline, onSelect = select)
         }
         val day = selected
         val at = square

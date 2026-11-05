@@ -2,6 +2,7 @@ package dev.focusdown.app.data.repository
 
 import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.local.CategoryEntity
+import dev.focusdown.app.data.local.GoalDayEntity
 import dev.focusdown.app.data.local.PresetEntity
 import dev.focusdown.app.data.local.SessionEntity
 import dev.focusdown.app.domain.model.DefaultCategories
@@ -26,6 +27,7 @@ class SessionRepository(private val database: AppDatabase) {
     private val categoryDao = database.categoryDao()
     private val presetDao = database.presetDao()
     private val sessionDao = database.sessionDao()
+    private val goalDayDao = database.goalDayDao()
 
     val categories: Flow<List<SessionCategory>> =
         categoryDao.observeAll().map { entities -> entities.map { it.toDomain() } }
@@ -136,6 +138,7 @@ class SessionRepository(private val database: AppDatabase) {
         sessions = sessionDao.getAll().map {
             BackupSession(it.startedAtEpochMillis, it.focusedSeconds, it.pickupCount, it.categoryId, it.notes)
         },
+        goalDays = goalDayDao.getAll().map { BackupGoalDay(it.date, it.goalSeconds) },
     )
 
     /**
@@ -171,6 +174,8 @@ class SessionRepository(private val database: AppDatabase) {
                 )
             }
         sessionDao.insertAll(toInsert)
+        // Days already saved here keep their goal.
+        goalDayDao.insertMissing(snapshot.goalDays.map { GoalDayEntity(it.date, it.goalSeconds) })
         return toInsert.size
     }
 
@@ -196,7 +201,12 @@ data class BackupSnapshot(
     val categories: List<SessionCategory>,
     val presetMinutes: List<Int>,
     val sessions: List<BackupSession>,
+    /** The goal each day had; older backups have none. */
+    val goalDays: List<BackupGoalDay> = emptyList(),
 )
+
+/** [date] is ISO (yyyy-MM-dd); [goalSeconds] is 0 for a day without a goal. */
+data class BackupGoalDay(val date: String, val goalSeconds: Long)
 
 data class BackupSession(
     val startedAtEpochMillis: Long,

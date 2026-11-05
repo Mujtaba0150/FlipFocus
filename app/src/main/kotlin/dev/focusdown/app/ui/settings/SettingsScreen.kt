@@ -108,6 +108,18 @@ import dev.focusdown.app.data.settings.PaletteStyleOption
 import dev.focusdown.app.data.settings.RingStyle
 import dev.focusdown.app.data.settings.ThemeMode
 import dev.focusdown.app.ui.components.FocusRing
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import dev.focusdown.app.ui.components.autoFocus
+import dev.focusdown.app.ui.components.selectedAll
+import dev.focusdown.app.ui.components.formatDurationShort
+import dev.focusdown.app.ui.components.currentLocale
+import java.time.DayOfWeek
+import dev.focusdown.app.domain.stats.DailyGoals
+import dev.focusdown.app.domain.stats.GoalDays
+import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.DateRange
 import dev.focusdown.app.ui.components.SessionSetupForm
 import dev.focusdown.app.data.settings.TileDefaults
 import androidx.compose.material.icons.filled.TouchApp
@@ -142,6 +154,7 @@ private enum class SettingsPage(val parent: SettingsPage? = null) {
     MAIN,
     TIMER(MAIN),
     TILE(MAIN),
+    GOALS(MAIN),
     DURATIONS(MAIN),
     CATEGORIES(MAIN),
     APPEARANCE(MAIN),
@@ -192,6 +205,7 @@ fun SettingsRoute(
                 )
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
                 SettingsPage.TILE -> TilePage(current, viewModel, back)
+                SettingsPage.GOALS -> DailyGoalPage(current, viewModel, back)
                 SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
                 SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
                 SettingsPage.APPEARANCE -> AppearanceMenu(
@@ -231,6 +245,7 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
         SectionLabel(stringResource(R.string.preferences))
         SettingsGroup {
             SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
+            SettingsRow(Icons.Filled.Flag, stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onClick = { onNavigate(SettingsPage.GOALS) })
             SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) })
             SettingsRow(Icons.Filled.Timer, stringResource(R.string.durations), stringResource(R.string.durations_row_subtitle), onClick = { onNavigate(SettingsPage.DURATIONS) }, modifier = Modifier.spotlightTarget("settings.durations"))
             SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
@@ -300,6 +315,102 @@ private fun LanguagePickerDialog(onDismiss: () -> Unit) {
         },
         confirmButton = {},
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+// ---- Daily goal -------------------------------------------------------------------------
+
+/** A focus target for each day of the week; a day without one is skipped by the goal streak. */
+@Composable
+private fun DailyGoalPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val goals = settings.dailyGoals.minutesByWeekday
+    val locale = currentLocale()
+    /** Which day's goal is being edited: 0..6 (Monday first), or [ALL_DAYS]. */
+    var editing by remember { mutableStateOf<Int?>(null) }
+    val save = { change: (List<Int>) -> List<Int> ->
+        viewModel.updateDailyGoals { DailyGoals(change(it.minutesByWeekday)) }
+    }
+
+    Column {
+        SubPageHeader(stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onBack)
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.daily_goal_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        )
+        SettingsGroup {
+            SettingsRow(
+                icon = Icons.Filled.DateRange,
+                title = stringResource(R.string.every_day),
+                subtitle = goals.distinct().singleOrNull()?.let { goalLabel(it) } ?: stringResource(R.string.goal_varies),
+                onClick = { editing = ALL_DAYS },
+            )
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+        SettingsGroup {
+            DayOfWeek.entries.forEachIndexed { index, day ->
+                SettingsRow(
+                    icon = Icons.Filled.Today,
+                    title = day.getDisplayName(java.time.format.TextStyle.FULL, locale),
+                    subtitle = goalLabel(goals[index]),
+                    onClick = { editing = index },
+                )
+            }
+        }
+    }
+
+    editing?.let { index ->
+        val dayName = if (index == ALL_DAYS) stringResource(R.string.every_day) else DayOfWeek.of(index + 1).getDisplayName(java.time.format.TextStyle.FULL, locale)
+        GoalDialog(
+            title = dayName,
+            initialMinutes = if (index == ALL_DAYS) goals.distinct().singleOrNull()?.takeIf { it > 0 } else goals[index].takeIf { it > 0 },
+            onSet = { minutes ->
+                save { old -> if (index == ALL_DAYS) List(7) { minutes } else old.toMutableList().also { it[index] = minutes } }
+                editing = null
+            },
+            onDismiss = { editing = null },
+        )
+    }
+}
+
+private const val ALL_DAYS = -1
+
+@Composable
+private fun goalLabel(minutes: Int): String =
+    if (minutes > 0) formatDurationShort(minutes * 60L) else stringResource(R.string.no_goal)
+
+/** Minutes for one day's goal (or every day's); "No goal" clears it. */
+@Composable
+private fun GoalDialog(title: String, initialMinutes: Int?, onSet: (Int) -> Unit, onDismiss: () -> Unit) {
+    var field by remember { mutableStateOf(selectedAll(initialMinutes?.toString().orEmpty())) }
+    val minutes = field.text.toIntOrNull()?.takeIf { it > 0 }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = field,
+                    onValueChange = { input -> field = input.copy(text = input.text.filter(Char::isDigit).take(4)) },
+                    label = { Text(stringResource(R.string.minutes)) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.autoFocus(),
+                )
+                Text(
+                    minutes?.let { formatDurationShort(it * 60L) } ?: stringResource(R.string.enter_minutes_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { minutes?.let(onSet) }, enabled = minutes != null) { Text(stringResource(R.string.set)) }
+        },
+        dismissButton = {
+            TextButton(onClick = { onSet(0) }) { Text(stringResource(R.string.no_goal)) }
+        },
     )
 }
 
@@ -476,6 +587,16 @@ private fun AppearanceMenu(viewModel: SettingsViewModel, onOpen: (AppearanceTab)
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
+        val showGoalBar = viewModel.settings.collectAsState().value?.showGoalBar ?: true
+        SettingsGroup {
+            SwitchRow(
+                Icons.Filled.Flag,
+                stringResource(R.string.show_goal_bar),
+                stringResource(R.string.show_goal_bar_subtitle),
+                showGoalBar,
+            ) { on -> viewModel.update { it.copy(showGoalBar = on) } }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup {
             SettingsRow(
                 Icons.Filled.Restore,
@@ -587,7 +708,9 @@ private fun GridPreview(layout: GridLayout) {
                 notes = null,
             )
         }
-        sample to StatsCalculator.calculate(sample, today, zone).heatmapWeeks
+        // A 2 hour goal every day, so the goal dots show (and follow their switch).
+        val goals = GoalDays((0L until 364L).associate { today.minusDays(it) to 2 * 3600L })
+        sample to StatsCalculator.calculate(sample, today, zone, goals).heatmapWeeks
     }
     val (sessions, weeks) = sample
     Surface(
@@ -630,6 +753,17 @@ private fun GridTab(settings: AppSettings, viewModel: SettingsViewModel) {
                 }
             }
         }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+    SectionLabel(stringResource(R.string.daily_goal))
+    SettingsGroup {
+        SwitchRow(
+            Icons.Filled.Flag,
+            stringResource(R.string.show_goal_dots),
+            stringResource(R.string.show_goal_dots_subtitle),
+            settings.showGoalDots,
+        ) { on -> viewModel.update { it.copy(showGoalDots = on) } }
     }
 
     // Marking month starts suits the layouts whose columns are weeks; the month calendars and

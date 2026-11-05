@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import dev.focusdown.app.domain.stats.DailyGoals
 import dev.focusdown.app.widget.WidgetUpdates
 
 // DataStore must be a single instance per file per process — the top-level delegate guarantees that.
@@ -37,9 +38,9 @@ class SettingsRepository(context: Context) {
         if (widgetsChanged) WidgetUpdates.refreshAll(appContext)
     }
 
-    /** The settings the home-screen widgets are drawn with. */
+    /** The settings the home-screen widgets are drawn with (goals: the Today widget and grid). */
     private fun AppSettings.widgetLook() =
-        listOf(themeMode, pureBlack, useDynamicColor, seedColor, paletteStyle, ring, gridLayout, markMonthStarts, monthStartColor)
+        listOf(themeMode, pureBlack, useDynamicColor, seedColor, paletteStyle, ring, gridLayout, markMonthStarts, monthStartColor, showGoalDots, dailyGoals)
 
     suspend fun updateRing(transform: (RingSettings) -> RingSettings) =
         update { it.copy(ring = transform(it.ring)) }
@@ -55,6 +56,12 @@ class SettingsRepository(context: Context) {
             overtimeEnabled = this[Keys.OVERTIME] ?: defaults.overtimeEnabled,
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
+            dailyGoals = this[Keys.DAILY_GOALS]
+                ?.split(',')
+                ?.mapNotNull { it.toIntOrNull()?.coerceAtLeast(0) }
+                ?.takeIf { it.size == 7 }
+                ?.let(::DailyGoals)
+                ?: defaults.dailyGoals,
             tile = TileDefaults(
                 minutes = this[Keys.TILE_MINUTES] ?: defaults.tile.minutes,
                 categoryId = this[Keys.TILE_CATEGORY] ?: defaults.tile.categoryId,
@@ -65,6 +72,8 @@ class SettingsRepository(context: Context) {
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
             gridLayout = enumOrDefault(this[Keys.GRID_LAYOUT], defaults.gridLayout),
             markMonthStarts = this[Keys.MARK_MONTH_STARTS] ?: defaults.markMonthStarts,
+            showGoalBar = this[Keys.SHOW_GOAL_BAR] ?: defaults.showGoalBar,
+            showGoalDots = this[Keys.SHOW_GOAL_DOTS] ?: defaults.showGoalDots,
             monthStartColor = this[Keys.MONTH_START_COLOR],
             pureBlack = this[Keys.PURE_BLACK] ?: defaults.pureBlack,
             useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
@@ -93,6 +102,7 @@ class SettingsRepository(context: Context) {
         this[Keys.OVERTIME] = s.overtimeEnabled
         this[Keys.NO_PAUSE] = s.noPauseEnabled
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
+        this[Keys.DAILY_GOALS] = s.dailyGoals.minutesByWeekday.joinToString(",")
         this[Keys.TILE_MINUTES] = s.tile.minutes
         this[Keys.TILE_CATEGORY] = s.tile.categoryId
         this[Keys.TILE_OVERTIME] = s.tile.overtime
@@ -101,6 +111,8 @@ class SettingsRepository(context: Context) {
         this[Keys.THEME_MODE] = s.themeMode.name
         this[Keys.GRID_LAYOUT] = s.gridLayout.name
         this[Keys.MARK_MONTH_STARTS] = s.markMonthStarts
+        this[Keys.SHOW_GOAL_BAR] = s.showGoalBar
+        this[Keys.SHOW_GOAL_DOTS] = s.showGoalDots
         s.monthStartColor?.let { this[Keys.MONTH_START_COLOR] = it } ?: remove(Keys.MONTH_START_COLOR)
         this[Keys.PURE_BLACK] = s.pureBlack
         this[Keys.DYNAMIC_COLOR] = s.useDynamicColor
@@ -136,6 +148,8 @@ class SettingsRepository(context: Context) {
         val OVERTIME = booleanPreferencesKey("overtime_enabled")
         val NO_PAUSE = booleanPreferencesKey("no_pause_enabled")
         val LOCK_SCREEN = booleanPreferencesKey("lock_screen_view")
+        /** Seven comma-separated minute counts, Monday first. */
+        val DAILY_GOALS = stringPreferencesKey("daily_goals")
         val TILE_MINUTES = intPreferencesKey("tile_minutes")
         val TILE_CATEGORY = stringPreferencesKey("tile_category")
         val TILE_OVERTIME = booleanPreferencesKey("tile_overtime")
@@ -144,6 +158,8 @@ class SettingsRepository(context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val GRID_LAYOUT = stringPreferencesKey("grid_layout")
         val MARK_MONTH_STARTS = booleanPreferencesKey("mark_month_starts")
+        val SHOW_GOAL_BAR = booleanPreferencesKey("show_goal_bar")
+        val SHOW_GOAL_DOTS = booleanPreferencesKey("show_goal_dots")
         val MONTH_START_COLOR = intPreferencesKey("month_start_color")
         val PURE_BLACK = booleanPreferencesKey("pure_black")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")

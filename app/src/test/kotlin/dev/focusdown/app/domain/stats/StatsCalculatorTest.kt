@@ -142,4 +142,100 @@ class StatsCalculatorTest {
         assertEquals(4, StatsCalculator.periodsBetween(earliest, today, StatsPeriod.MONTH))
         assertEquals(1, StatsCalculator.periodsBetween(today, today, StatsPeriod.MONTH))
     }
+
+    // ---- Daily goals ----------------------------------------------------------------------
+
+    /** 60 minutes Monday..Friday, nothing at the weekend. */
+    private val weekdayGoals = DailyGoals(listOf(60, 60, 60, 60, 60, 0, 0))
+
+    /** [goals] saved for every day from [from] up to the day before [until], and still set now. */
+    private fun savedGoals(goals: DailyGoals, from: LocalDate, until: LocalDate, current: DailyGoals = goals): GoalDays {
+        val saved = generateSequence(from) { it.plusDays(1) }.takeWhile { it.isBefore(until) }.associateWith { goals.secondsFor(it) }
+        return GoalDays(saved, current)
+    }
+
+    private val weekdayGoalDays = savedGoals(weekdayGoals, today.minusDays(20), today)
+
+    @Test
+    fun `goal streak skips days without a goal`() {
+        // today is Sunday; Fri, Thu, Wed met; the weekend has no goal.
+        val sessions = listOf(
+            session(today.minusDays(2), 9, 60), // Friday
+            session(today.minusDays(3), 9, 75), // Thursday
+            session(today.minusDays(4), 9, 60), // Wednesday
+            session(today.minusDays(5), 9, 30), // Tuesday: short of the goal
+        )
+        val stats = StatsCalculator.calculate(sessions, today, zone, weekdayGoalDays)
+        assertEquals(3, stats.currentGoalStreakDays)
+        assertEquals(3, stats.bestGoalStreakDays)
+        assertEquals(0L, stats.todayGoalSeconds)
+    }
+
+    @Test
+    fun `today not met yet doesn't break the goal streak`() {
+        val friday = today.minusDays(2)
+        val monday = today.plusDays(1)
+        val sessions = listOf(
+            session(friday, 9, 60),
+            session(monday, 9, 20), // today (Monday) so far: short of the goal
+        )
+        val stats = StatsCalculator.calculate(sessions, monday, zone, savedGoals(weekdayGoals, today.minusDays(20), monday))
+        assertEquals(1, stats.currentGoalStreakDays)
+        assertEquals(1, stats.bestGoalStreakDays)
+        assertEquals(3_600L, stats.todayGoalSeconds)
+    }
+
+    @Test
+    fun `a missed goal day ends the streak and goal days are marked`() {
+        val sessions = listOf(
+            session(today.minusDays(2), 9, 60), // Friday: met
+            session(today.minusDays(3), 9, 10), // Thursday: missed
+            session(today.minusDays(4), 9, 60), // Wednesday: met
+            session(today.minusDays(5), 9, 60), // Tuesday: met
+        )
+        val stats = StatsCalculator.calculate(sessions, today, zone, weekdayGoalDays)
+        assertEquals(1, stats.currentGoalStreakDays)
+        assertEquals(2, stats.bestGoalStreakDays)
+        val days = stats.heatmapWeeks.flatten().associateBy { it.date }
+        assertEquals(true, days.getValue(today.minusDays(2)).goalMet)
+        assertEquals(false, days.getValue(today.minusDays(3)).goalMet)
+    }
+
+    @Test
+    fun `no goals means no goal streak`() {
+        val stats = StatsCalculator.calculate(listOf(session(today, 9, 90)), today, zone)
+        assertEquals(0, stats.currentGoalStreakDays)
+        assertEquals(false, stats.heatmapWeeks.flatten().any { it.goalMet })
+    }
+
+    @Test
+    fun `changing the goals doesn't re-judge saved days`() {
+        // Friday was saved with a 60 minute goal and met it; the goal is now 120.
+        val raised = DailyGoals(listOf(120, 120, 120, 120, 120, 0, 0))
+        val goals = savedGoals(weekdayGoals, today.minusDays(20), today, current = raised)
+        val stats = StatsCalculator.calculate(listOf(session(today.minusDays(2), 9, 60)), today, zone, goals)
+        assertEquals(1, stats.currentGoalStreakDays)
+        assertEquals(true, stats.heatmapWeeks.flatten().single { it.date == today.minusDays(2) }.goalMet)
+    }
+
+    @Test
+    fun `with nothing saved only today has a goal`() {
+        val monday = today.plusDays(1)
+        val goals = GoalDays(current = weekdayGoals)
+        val sessions = listOf(session(today.minusDays(2), 9, 90), session(monday, 9, 60))
+        val stats = StatsCalculator.calculate(sessions, monday, zone, goals)
+        val days = stats.heatmapWeeks.flatten().associateBy { it.date }
+        assertEquals(false, days.getValue(today.minusDays(2)).goalMet) // before goals were set
+        assertEquals(true, days.getValue(monday).goalMet)
+        assertEquals(1, stats.currentGoalStreakDays)
+    }
+
+    @Test
+    fun `days after the last saved one use the current goals`() {
+        // Saved up to last Monday; Tue..Fri since then follow the current goals.
+        val goals = savedGoals(weekdayGoals, today.minusDays(20), today.minusDays(5))
+        val sessions = (2L..5L).map { session(today.minusDays(it), 9, 60) }
+        val stats = StatsCalculator.calculate(sessions, today, zone, goals)
+        assertEquals(4, stats.currentGoalStreakDays)
+    }
 }

@@ -7,10 +7,14 @@ import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionRecord
+import dev.focusdown.app.data.goals.GoalHistory
+import dev.focusdown.app.domain.stats.GoalDays
 import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.domain.stats.StatsSummary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -29,8 +33,13 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     val categories: StateFlow<List<SessionCategory>> =
         repository.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val summary: StateFlow<StatsSummary> = repository.sessions
-        .map { StatsCalculator.calculate(it, LocalDate.now(), ZoneId.systemDefault()) }
+    /** The goal each day had, past days as saved. */
+    val goals: StateFlow<GoalDays> = GoalHistory(application).goalDays
+        .stateIn(viewModelScope, SharingStarted.Eagerly, GoalDays.NONE)
+
+    val summary: StateFlow<StatsSummary> = combine(repository.sessions, goals) { sessions, goals ->
+        StatsCalculator.calculate(sessions, LocalDate.now(), ZoneId.systemDefault(), goals)
+    }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, StatsSummary.EMPTY)
 

@@ -48,6 +48,7 @@ import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.ui.home.HomeRoute
 import dev.focusdown.app.ui.onboarding.OnboardingRoute
 import androidx.lifecycle.lifecycleScope
+import dev.focusdown.app.data.goals.GoalHistory
 import kotlinx.coroutines.launch
 import dev.focusdown.app.ui.home.HomeViewModel
 import dev.focusdown.app.ui.settings.SettingsRoute
@@ -88,6 +89,8 @@ class MainActivity : AppCompatActivity() {
         // Only a fresh launch: a recreated activity (rotation, language) mustn't act on it again.
         if (savedInstanceState == null) handleWidgetIntent(intent)
         enableEdgeToEdge()
+        // Keeps the saved goal days up to date (they're also caught up before a goal change).
+        lifecycleScope.launch { GoalHistory(this@MainActivity).saveUpToToday() }
         val settingsRepository = SettingsRepository(this)
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = null)

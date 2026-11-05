@@ -10,14 +10,15 @@ import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.widget.WidgetUpdates
 
 @Database(
-    entities = [CategoryEntity::class, PresetEntity::class, SessionEntity::class],
-    version = 3,
+    entities = [CategoryEntity::class, PresetEntity::class, SessionEntity::class, GoalDayEntity::class],
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun presetDao(): PresetDao
     abstract fun sessionDao(): SessionDao
+    abstract fun goalDayDao(): GoalDayDao
 
     companion object {
         @Volatile private var instance: AppDatabase? = null
@@ -37,7 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations from version 2 on, so history survives upgrades. The
                     // destructive fallback only covers the pre-release v1 schema, which no
                     // install should still be on.
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                     .fallbackToDestructiveMigration()
                     .addCallback(SeedDefaultsCallback)
                     .build()
@@ -66,6 +67,13 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
             "UPDATE categories SET position = " +
                 "(SELECT COUNT(*) FROM categories AS earlier WHERE earlier.rowid < categories.rowid)",
         )
+    }
+}
+
+/** v3 → v4: each day's daily goal, saved as it was at the time. */
+private val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS goal_days (date TEXT NOT NULL, goalSeconds INTEGER NOT NULL, PRIMARY KEY(date))")
     }
 }
 

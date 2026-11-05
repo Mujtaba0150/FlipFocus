@@ -1,5 +1,7 @@
 package dev.focusdown.app.data.settings
 
+import dev.focusdown.app.domain.stats.DailyGoals
+
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** How the Stats screen's consistency grid lays out its days. */
@@ -75,6 +77,8 @@ data class AppSettings(
     /** Show the running timer over the lock screen (needs "Display over other apps"). */
     val lockScreenEnabled: Boolean = false,
     val tile: TileDefaults = TileDefaults(),
+    /** Daily focus goals in minutes, Monday..Sunday; 0 = no goal that day. */
+    val dailyGoals: DailyGoals = DailyGoals.NONE,
 
     // Appearance
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -89,6 +93,10 @@ data class AppSettings(
     val markMonthStarts: Boolean = false,
     /** Colour of that ring; `null` follows the theme. */
     val monthStartColor: Int? = null,
+    /** A dot on the grid's days that met their daily goal. */
+    val showGoalDots: Boolean = true,
+    /** The Timer screen's bar showing today's progress toward the daily goal. */
+    val showGoalBar: Boolean = true,
 
     // Data
     /** Storage Access Framework tree URI that every completed session is backed up into. */

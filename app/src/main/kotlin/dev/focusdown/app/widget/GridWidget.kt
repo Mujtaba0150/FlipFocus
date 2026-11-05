@@ -33,6 +33,7 @@ import androidx.glance.layout.ContentScale
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.padding
 import androidx.glance.unit.ColorProvider
+import dev.focusdown.app.ui.stats.goalDotColor
 import com.materialkolor.dynamicColorScheme
 import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.repository.SessionRepository
@@ -66,9 +67,11 @@ class GridWidget : GlanceAppWidget() {
         val initial = loadWidgetData(context)
         val locale = context.resources.configuration.locales[0]
         provideContent {
-            val (settings, sessions) = liveWidgetData(context, initial)
+            val (settings, sessions, goalDays) = liveWidgetData(context, initial)
             val today = LocalDate.now()
-            val weeks = remember(sessions) { StatsCalculator.calculate(sessions, today, ZoneId.systemDefault()).heatmapWeeks }
+            val weeks = remember(sessions, goalDays) {
+                StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goalDays).heatmapWeeks
+            }
             val colors = remember(settings) { widgetColors(context, settings) }
             val monthStartTint = remember(settings) { monthStartColor(settings) }
             val size: DpSize = LocalSize.current
@@ -78,6 +81,7 @@ class GridWidget : GlanceAppWidget() {
                 today = today,
                 locale = locale,
                 markMonthStarts = settings.markMonthStarts,
+                showGoalDots = settings.showGoalDots,
                 density = context.resources.displayMetrics.density,
             ).render(widthDp = size.width.value - PADDING * 2, heightDp = size.height.value - PADDING * 2)
             GlanceTheme(colors = colors) {
@@ -95,6 +99,8 @@ class GridWidget : GlanceAppWidget() {
                     Layer(layers.focus, GlanceTheme.colors.primary)
                     Layer(layers.labels, GlanceTheme.colors.onSurfaceVariant)
                     layers.monthStarts?.let { Layer(it, monthStartTint ?: GlanceTheme.colors.tertiary) }
+                    // Same dot as the Stats screen's, on days that met their goal.
+                    layers.goalDots?.let { Layer(it, ColorProvider(goalDotColor(GlanceTheme.colors.primary.getColor(context)))) }
                 }
             }
         }
@@ -137,7 +143,7 @@ class GridWidgetReceiver : GlanceAppWidgetReceiver() {
 }
 
 /** The grid's layers, all the same size, in white with alpha. */
-class GridLayers(val empty: Bitmap, val focus: Bitmap, val labels: Bitmap, val monthStarts: Bitmap?)
+class GridLayers(val empty: Bitmap, val focus: Bitmap, val labels: Bitmap, val monthStarts: Bitmap?, val goalDots: Bitmap?)
 
 /**
  * Draws the consistency grid with the same geometry as the Stats screen's layouts. Works in dp:
@@ -149,6 +155,7 @@ class GridRenderer(
     private val today: LocalDate,
     private val locale: Locale,
     private val markMonthStarts: Boolean,
+    private val showGoalDots: Boolean,
     private val density: Float,
 ) {
     private val byDate = weeks.flatten().associateBy { it.date }
@@ -285,6 +292,8 @@ class GridRenderer(
         // The rings only exist in the week-column layouts, as on the Stats screen.
         val ringsWanted = markMonthStarts && layout in setOf(GridLayout.RECENT, GridLayout.HALF_YEAR, GridLayout.YEAR_STRIP)
         val rings = if (ringsWanted) Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888) else null
+        val dots = if (showGoalDots && squares.any { it.day.goalMet }) Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888) else null
+        val dotCanvas = dots?.let(::Canvas)
 
         val maxSeconds = squares.maxOfOrNull { it.day.seconds }?.coerceAtLeast(1) ?: 1
         val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
@@ -302,6 +311,9 @@ class GridRenderer(
                 fill.alpha = (LEVEL_ALPHA[level - 1] * 255).toInt()
                 focusCanvas.drawRoundRect(rect, corner, corner, fill)
                 fill.alpha = 255
+            }
+            if (dotCanvas != null && s.day.goalMet) {
+                dotCanvas.drawCircle(rect.centerX(), rect.centerY(), min(rect.width(), rect.height()) * 0.2f, fill)
             }
             if (ringCanvas != null && s.ring) {
                 // A ring just inside the square, so its shading still shows.
@@ -326,7 +338,7 @@ class GridRenderer(
             // y is the label's top; drawText wants the baseline.
             textCanvas.drawText(l.text, x, l.y * scale - textPaint.fontMetrics.ascent, textPaint)
         }
-        return GridLayers(empty, focus, text, rings)
+        return GridLayers(empty, focus, text, rings, dots)
     }
 
     private companion object {

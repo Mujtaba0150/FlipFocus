@@ -40,6 +40,9 @@ import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -47,6 +50,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import dev.focusdown.app.R
+import dev.focusdown.app.automation.StateBroadcaster
+import dev.focusdown.app.ui.components.displayLabel
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
@@ -83,6 +88,7 @@ class FocusForegroundService : LifecycleService() {
     }
 
     private var activeConfig: SessionConfig? = null
+    private var activeCategory: SessionCategory? = null
 
     private val mutableCategoryRequired = MutableStateFlow(false)
     /**
@@ -131,6 +137,12 @@ class FocusForegroundService : LifecycleService() {
      * never for the onboarding test, and only with "Display over other apps" — the permission
      * that lets an app open a screen from the background.
      */
+    /** Tells other apps the session finished, once it's saved (so today's total includes it). */
+    private fun announceFinished(phase: TimerPhase.Completed) {
+        lastBroadcastState = "finished"
+        sendState("finished", phase)
+    }
+
     private fun showOnLockScreenIfWanted() {
         if (!lockScreenEnabled || activeConfig?.practice == true) return
         if (!android.provider.Settings.canDrawOverlays(this)) return
@@ -139,6 +151,74 @@ class FocusForegroundService : LifecycleService() {
         runCatching {
             startActivity(Intent(this, LockScreenActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
+    }
+
+    // ---- Automation: state sent to other apps ------------------------------------------
+
+    /** The state last sent to other apps; the service starts out idle, which isn't news. */
+    private var lastBroadcastState = "idle"
+
+    /** Sends the state to other apps when it changes (not on every tick). */
+    private fun broadcastIfChanged(phase: TimerPhase) {
+        // The onboarding test drive isn't a real session.
+        if (activeConfig?.practice == true) return
+        val name = when (phase) {
+            is TimerPhase.Idle -> "idle"
+            is TimerPhase.WaitingToStart -> "ready"
+            is TimerPhase.Running -> "running"
+            is TimerPhase.GracePeriod -> "picked_up"
+            is TimerPhase.Paused -> "paused"
+            is TimerPhase.Failed -> "failed"
+            // Sent once it's saved, so today's total includes it.
+            is TimerPhase.Completed -> return
+        }
+        if (name == lastBroadcastState) return
+        lastBroadcastState = name
+        sendState(name, phase)
+    }
+
+    private fun sendState(name: String, phase: TimerPhase) {
+        val (elapsed, target) = when (phase) {
+            is TimerPhase.Running -> phase.elapsedSeconds to phase.targetSeconds
+            is TimerPhase.GracePeriod -> phase.elapsedSeconds to phase.targetSeconds
+            is TimerPhase.Paused -> phase.elapsedSeconds to phase.targetSeconds
+            is TimerPhase.Failed -> phase.elapsedSeconds to phase.targetSeconds
+            is TimerPhase.Completed -> phase.result.focusedSeconds to activeConfig?.targetSeconds
+            is TimerPhase.WaitingToStart -> 0L to activeConfig?.targetSeconds
+            is TimerPhase.Idle -> 0L to null
+        }
+        val endsAt = if (phase is TimerPhase.Running && target != null) {
+            System.currentTimeMillis() + (target - elapsed).coerceAtLeast(0) * 1000
+        } else {
+            0L
+        }
+        val category = if (phase is TimerPhase.Idle) "" else activeCategory?.displayLabel(this).orEmpty()
+        // Not the service's own scope: on idle the service stops at once, which would cancel it.
+        val appContext = applicationContext
+        broadcastScope.launch {
+            StateBroadcaster.send(
+                appContext,
+                StateBroadcaster.State(
+                    state = name,
+                    elapsedSeconds = elapsed,
+                    targetMinutes = (target ?: 0L) / 60,
+                    endsAt = endsAt,
+                    category = category,
+                    todayMinutes = todaySeconds() / 60,
+                ),
+            )
+        }
+    }
+
+    /** Today's saved focus, widget sessions still waiting for a category included. */
+    private suspend fun todaySeconds(): Long {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val saved = repository.sessions.first().filter { it.startedAtEpochMillis in start until end }.sumOf { it.focusedSeconds }
+        val pending = pendingStore.pending.first().filter { it.startedAtEpochMillis in start until end }.sumOf { it.focusedSeconds }
+        return saved + pending
     }
 
     override fun onBind(intent: Intent): IBinder {
@@ -150,6 +230,7 @@ class FocusForegroundService : LifecycleService() {
      * the foreground — see `HomeViewModel` — so the run survives the Activity going away. */
     fun start(config: SessionConfig, category: SessionCategory) {
         activeConfig = config
+        activeCategory = category
         mutableCategoryRequired.value = config.categoryRequired
         mutableGoalReached.value = false
         alertedForTarget = false
@@ -165,6 +246,7 @@ class FocusForegroundService : LifecycleService() {
     fun resume() = engine.resume()
 
     private fun onPhaseChanged(phase: TimerPhase) {
+        broadcastIfChanged(phase)
         val dndForSession = activeConfig?.dndEnabled == true
         when (phase) {
             is TimerPhase.Idle -> {
@@ -197,10 +279,12 @@ class FocusForegroundService : LifecycleService() {
                         pendingStore.add(
                             PendingSession(phase.result.startedAtEpochMillis, phase.result.focusedSeconds, phase.result.pickupCount),
                         )
+                        announceFinished(phase)
                     }
                 } else if (activeConfig?.practice != true) {
                     lifecycleScope.launch {
                         repository.recordSession(phase.result)
+                        announceFinished(phase)
                         runAutoBackup()
                     }
                 }
@@ -387,11 +471,13 @@ class FocusForegroundService : LifecycleService() {
     }
 
     private companion object {
-        const val TAG = "FocusService"
-        const val CHANNEL_ID = "focus_session"
-        const val NOTIFICATION_ID = 1001
-        const val GOAL_CHANNEL_ID = "daily_goal"
-        const val GOAL_NOTIFICATION_ID = 1002
-        const val MAX_TONE_MILLIS = 6_000L
+        /** Outlives the service, so a state sent as it stops still goes out. */
+        private val broadcastScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private const val TAG = "FocusService"
+        private const val CHANNEL_ID = "focus_session"
+        private const val NOTIFICATION_ID = 1001
+        private const val GOAL_CHANNEL_ID = "daily_goal"
+        private const val GOAL_NOTIFICATION_ID = 1002
+        private const val MAX_TONE_MILLIS = 6_000L
     }
 }

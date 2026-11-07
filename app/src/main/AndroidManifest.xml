@@ -124,6 +124,27 @@
         </activity>
 
         <!-- The running timer over the lock screen; opened by FocusForegroundService. -->
+        <!-- Other apps start sessions through this; see docs/automation.md. -->
+        <activity
+            android:name=".automation.AutomationStartActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="dev.focusdown.app.action.START_SESSION" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <!-- facedown://start?minutes=25&category=Study, for apps that can only open links. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="facedown" android:host="start" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".ui.lockscreen.LockScreenActivity"
             android:exported="false"

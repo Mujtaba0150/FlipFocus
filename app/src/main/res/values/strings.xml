@@ -135,6 +135,9 @@
     <string name="show_goal_dots_subtitle">A dot on days that reached their goal</string>
     <string name="show_goal_bar">Goal bar</string>
     <string name="show_goal_bar_subtitle">Today\'s progress toward the daily goal, beside the Timer ring</string>
+    <string name="automation">Automation</string>
+    <string name="automation_start">Let other apps start sessions</string>
+    <string name="automation_start_subtitle">Tasker, KWGT and similar apps can start a session; it still waits for you to flip the phone</string>
     <string name="streak_short">Streak</string>
     <string name="goal_streak_short">Goal</string>
     <!-- Stats Today card with a goal: "of 2h". -->

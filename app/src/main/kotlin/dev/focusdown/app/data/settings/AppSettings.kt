@@ -77,6 +77,8 @@ data class AppSettings(
     /** Show the running timer over the lock screen (needs "Display over other apps"). */
     val lockScreenEnabled: Boolean = false,
     val tile: TileDefaults = TileDefaults(),
+    /** Other apps (Tasker, KWGT…) may start sessions; see docs/automation.md. */
+    val automationEnabled: Boolean = true,
     /** Daily focus goals in minutes, Monday..Sunday; 0 = no goal that day. */
     val dailyGoals: DailyGoals = DailyGoals.NONE,
 

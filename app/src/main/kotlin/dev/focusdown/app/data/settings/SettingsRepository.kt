@@ -56,6 +56,7 @@ class SettingsRepository(context: Context) {
             overtimeEnabled = this[Keys.OVERTIME] ?: defaults.overtimeEnabled,
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
+            automationEnabled = this[Keys.AUTOMATION] ?: defaults.automationEnabled,
             dailyGoals = this[Keys.DAILY_GOALS]
                 ?.split(',')
                 ?.mapNotNull { it.toIntOrNull()?.coerceAtLeast(0) }
@@ -102,6 +103,7 @@ class SettingsRepository(context: Context) {
         this[Keys.OVERTIME] = s.overtimeEnabled
         this[Keys.NO_PAUSE] = s.noPauseEnabled
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
+        this[Keys.AUTOMATION] = s.automationEnabled
         this[Keys.DAILY_GOALS] = s.dailyGoals.minutesByWeekday.joinToString(",")
         this[Keys.TILE_MINUTES] = s.tile.minutes
         this[Keys.TILE_CATEGORY] = s.tile.categoryId
@@ -159,6 +161,7 @@ class SettingsRepository(context: Context) {
         val GRID_LAYOUT = stringPreferencesKey("grid_layout")
         val MARK_MONTH_STARTS = booleanPreferencesKey("mark_month_starts")
         val SHOW_GOAL_BAR = booleanPreferencesKey("show_goal_bar")
+        val AUTOMATION = booleanPreferencesKey("automation_enabled")
         val SHOW_GOAL_DOTS = booleanPreferencesKey("show_goal_dots")
         val MONTH_START_COLOR = intPreferencesKey("month_start_color")
         val PURE_BLACK = booleanPreferencesKey("pure_black")

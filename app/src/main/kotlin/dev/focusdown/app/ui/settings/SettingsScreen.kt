@@ -146,6 +146,7 @@ import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.domain.model.SessionRecord
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.SettingsRemote
 import dev.focusdown.app.ui.theme.LocalSeedToColor
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
@@ -541,6 +542,17 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
                 }
                 viewModel.update { it.copy(lockScreenEnabled = on) }
             }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        SectionLabel(stringResource(R.string.automation))
+        SettingsGroup {
+            SwitchRow(
+                Icons.Filled.SettingsRemote,
+                stringResource(R.string.automation_start),
+                stringResource(R.string.automation_start_subtitle),
+                settings.automationEnabled,
+            ) { on -> viewModel.update { it.copy(automationEnabled = on) } }
         }
     }
 

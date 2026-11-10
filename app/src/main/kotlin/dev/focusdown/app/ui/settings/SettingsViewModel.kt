@@ -1,5 +1,13 @@
 package dev.focusdown.app.ui.settings
 
+import dev.focusdown.app.data.settings.Reminder
+import dev.focusdown.app.data.settings.ReminderKind
+import dev.focusdown.app.reminders.ReminderScheduler
+import dev.focusdown.app.domain.stats.MilestoneCalculator
+import dev.focusdown.app.domain.stats.MilestoneProgress
+import kotlinx.coroutines.flow.combine
+import java.time.LocalDate
+import java.time.ZoneId
 import dev.focusdown.app.data.goals.GoalHistory
 import dev.focusdown.app.domain.stats.DailyGoals
 import android.app.Application
@@ -36,6 +44,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     val presetMinutes: StateFlow<List<Int>> =
         sessionRepository.presetMinutes.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Every milestone and when it was reached, from the history. */
+    val milestones: StateFlow<List<MilestoneProgress>> =
+        combine(sessionRepository.sessions, goalHistory.goalDays) { sessions, goals ->
+            val zone = ZoneId.systemDefault()
+            MilestoneCalculator.calculate(sessions, goals, LocalDate.now(zone), zone)
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val categories: StateFlow<List<SessionCategory>> =
         sessionRepository.categories.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -81,6 +96,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
 
     fun update(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch { settingsRepository.update(transform) }
+    }
+
+    /** Changes one reminder, then sets its alarm (and the others') again. */
+    fun updateReminder(kind: ReminderKind, change: (Reminder) -> Reminder) {
+        viewModelScope.launch {
+            settingsRepository.update { s ->
+                val current = s.reminders[kind] ?: Reminder.default(kind)
+                s.copy(reminders = s.reminders + (kind to change(current)))
+            }
+            ReminderScheduler.rescheduleAll(getApplication())
+        }
     }
 
     /** Goal changes go through [GoalHistory], so past days keep the goals they had. */

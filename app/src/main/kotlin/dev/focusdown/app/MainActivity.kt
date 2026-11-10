@@ -49,6 +49,7 @@ import dev.focusdown.app.ui.home.HomeRoute
 import dev.focusdown.app.ui.onboarding.OnboardingRoute
 import androidx.lifecycle.lifecycleScope
 import dev.focusdown.app.data.goals.GoalHistory
+import dev.focusdown.app.reminders.ReminderScheduler
 import kotlinx.coroutines.launch
 import dev.focusdown.app.ui.home.HomeViewModel
 import dev.focusdown.app.ui.settings.SettingsRoute
@@ -91,6 +92,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         // Keeps the saved goal days up to date (they're also caught up before a goal change).
         lifecycleScope.launch { GoalHistory(this@MainActivity).saveUpToToday() }
+        // Sets the reminders' alarms, e.g. the streak reminder that's on from the start.
+        lifecycleScope.launch { ReminderScheduler.rescheduleAll(this@MainActivity) }
         val settingsRepository = SettingsRepository(this)
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = null)

@@ -1,5 +1,7 @@
 package dev.focusdown.app.ui.onboarding
 
+import androidx.compose.material.icons.filled.AlarmOn
+import dev.focusdown.app.reminders.ReminderScheduler
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
@@ -359,6 +361,7 @@ private fun PermissionsPage(viewModel: SettingsViewModel) {
     var notificationsGranted by remember { mutableStateOf(context.hasNotificationPermission()) }
     var dndGranted by remember { mutableStateOf(viewModel.hasDndAccess()) }
     var overlayGranted by remember { mutableStateOf(android.provider.Settings.canDrawOverlays(context)) }
+    var exactGranted by remember { mutableStateOf(ReminderScheduler.canBeExact(context)) }
     // Set when "Allow" is tapped for the lock-screen timer, so granting it there also turns
     // the feature on (it's off by default, and that's the reason to allow it).
     var askedForOverlay by remember { mutableStateOf(false) }
@@ -367,6 +370,7 @@ private fun PermissionsPage(viewModel: SettingsViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         notificationsGranted = context.hasNotificationPermission()
         dndGranted = viewModel.hasDndAccess()
+        exactGranted = ReminderScheduler.canBeExact(context)
         val overlayNow = android.provider.Settings.canDrawOverlays(context)
         if (overlayNow && askedForOverlay) {
             viewModel.update { it.copy(lockScreenEnabled = true) }
@@ -415,6 +419,16 @@ private fun PermissionsPage(viewModel: SettingsViewModel) {
                 )
             },
         )
+        // Before Android 12 exact alarms need no permission, so there's nothing to ask.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PermissionCard(
+                icon = Icons.Filled.AlarmOn,
+                title = stringResource(R.string.onboarding_exact_title),
+                body = stringResource(R.string.onboarding_exact_body),
+                granted = exactGranted,
+                onAllow = { context.startActivity(ReminderScheduler.exactPermissionIntent(context)) },
+            )
+        }
     }
 }
 

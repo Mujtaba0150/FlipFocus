@@ -146,6 +146,36 @@ import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.domain.model.SessionRecord
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
+import dev.focusdown.app.reminders.ReminderScheduler
+import dev.focusdown.app.data.settings.DailyCondition
+import androidx.compose.material.icons.filled.AlarmOn
+import java.time.format.TextStyle
+import java.time.LocalTime
+import dev.focusdown.app.data.settings.ReminderKind
+import dev.focusdown.app.data.settings.Reminder
+import android.os.Build
+import android.content.pm.PackageManager
+import android.Manifest
+import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.TimePicker
+import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import java.time.format.FormatStyle
+import java.time.format.DateTimeFormatter
+import dev.focusdown.app.ui.components.milestoneTitle
+import dev.focusdown.app.domain.stats.MilestoneKind
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.SettingsRemote
 import dev.focusdown.app.ui.theme.LocalSeedToColor
 
@@ -156,6 +186,8 @@ private enum class SettingsPage(val parent: SettingsPage? = null) {
     TIMER(MAIN),
     TILE(MAIN),
     GOALS(MAIN),
+    MILESTONES(MAIN),
+    REMINDERS(MAIN),
     DURATIONS(MAIN),
     CATEGORIES(MAIN),
     APPEARANCE(MAIN),
@@ -207,6 +239,8 @@ fun SettingsRoute(
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
                 SettingsPage.TILE -> TilePage(current, viewModel, back)
                 SettingsPage.GOALS -> DailyGoalPage(current, viewModel, back)
+                SettingsPage.MILESTONES -> MilestonesPage(viewModel, back)
+                SettingsPage.REMINDERS -> RemindersPage(current, viewModel, back)
                 SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
                 SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
                 SettingsPage.APPEARANCE -> AppearanceMenu(
@@ -247,6 +281,8 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
         SettingsGroup {
             SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
             SettingsRow(Icons.Filled.Flag, stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onClick = { onNavigate(SettingsPage.GOALS) })
+            SettingsRow(Icons.Filled.Notifications, stringResource(R.string.reminders), stringResource(R.string.reminders_subtitle), onClick = { onNavigate(SettingsPage.REMINDERS) })
+            SettingsRow(Icons.Filled.EmojiEvents, stringResource(R.string.milestones), stringResource(R.string.milestones_subtitle), onClick = { onNavigate(SettingsPage.MILESTONES) })
             SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) })
             SettingsRow(Icons.Filled.Timer, stringResource(R.string.durations), stringResource(R.string.durations_row_subtitle), onClick = { onNavigate(SettingsPage.DURATIONS) }, modifier = Modifier.spotlightTarget("settings.durations"))
             SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
@@ -320,6 +356,263 @@ private fun LanguagePickerDialog(onDismiss: () -> Unit) {
 }
 
 // ---- Daily goal -------------------------------------------------------------------------
+
+// ---- Reminders --------------------------------------------------------------------------
+
+/** Each reminder: on or off and its time; the daily one also has its days and when it applies. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RemindersPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val locale = currentLocale()
+    val timeFormat = remember(locale) { DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale) }
+    // Re-checked when coming back, e.g. from the system page that allows them.
+    var notificationsOn by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationsOn = NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+    /** Asks for notifications: the permission prompt where Android has one, else the app's notification settings. */
+    val allowNotifications = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            context.startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }
+    }
+    var pickingTime by remember { mutableStateOf<ReminderKind?>(null) }
+    var exactOn by remember { mutableStateOf(ReminderScheduler.canBeExact(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { exactOn = ReminderScheduler.canBeExact(context) }
+
+    Column {
+        SubPageHeader(stringResource(R.string.reminders), stringResource(R.string.tab_settings), onBack)
+        if (!notificationsOn && settings.reminders.values.any { it.enabled }) {
+            Spacer(modifier = Modifier.height(8.dp))
+            SettingsGroup {
+                SettingsRow(
+                    Icons.Filled.NotificationsOff,
+                    stringResource(R.string.reminders_notifications_off),
+                    onClick = allowNotifications,
+                    trailing = { TextButton(onClick = allowNotifications) { Text(stringResource(R.string.allow)) } },
+                )
+            }
+        }
+        // Without "Alarms & reminders", Android may deliver them up to an hour late.
+        if (!exactOn && settings.reminders.values.any { it.enabled }) {
+            Spacer(modifier = Modifier.height(8.dp))
+            val openExact = { context.startActivity(ReminderScheduler.exactPermissionIntent(context)) }
+            SettingsGroup {
+                SettingsRow(
+                    Icons.Filled.AlarmOn,
+                    stringResource(R.string.reminders_exact_title),
+                    stringResource(R.string.reminders_exact_body),
+                    onClick = openExact,
+                    trailing = { TextButton(onClick = openExact) { Text(stringResource(R.string.allow)) } },
+                )
+            }
+        }
+        ReminderKind.entries.forEach { kind ->
+            val reminder = settings.reminders[kind] ?: Reminder.default(kind)
+            Spacer(modifier = Modifier.height(16.dp))
+            SettingsGroup {
+                SwitchRow(
+                    kind.icon(),
+                    stringResource(kind.title()),
+                    stringResource(kind.subtitle()),
+                    reminder.enabled,
+                ) { on ->
+                    viewModel.updateReminder(kind) { it.copy(enabled = on) }
+                    if (on && !notificationsOn) allowNotifications()
+                }
+                if (reminder.enabled) {
+                    SettingsRow(
+                        Icons.Filled.Schedule,
+                        stringResource(R.string.reminder_time),
+                        LocalTime.of(reminder.minuteOfDay / 60, reminder.minuteOfDay % 60).format(timeFormat),
+                        onClick = { pickingTime = kind },
+                    )
+                    if (kind == ReminderKind.DAILY) {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            DayOfWeek.entries.forEach { day ->
+                                val bit = 1 shl (day.value - 1)
+                                FilterChip(
+                                    selected = reminder.onDay(day),
+                                    onClick = { viewModel.updateReminder(kind) { it.copy(days = it.days xor bit) } },
+                                    label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
+                                )
+                            }
+                        }
+                        // When it goes out on those days: part of this reminder, not one of its own.
+                        Column(modifier = Modifier.padding(start = 8.dp, end = 16.dp, bottom = 8.dp)) {
+                            DailyCondition.entries.forEach { condition ->
+                                // Only with a goal to reach.
+                                val available = condition != DailyCondition.GOAL_NOT_MET || settings.dailyGoals.isSet
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .selectable(
+                                            selected = reminder.condition == condition,
+                                            enabled = available,
+                                            role = Role.RadioButton,
+                                            onClick = { viewModel.updateReminder(kind) { it.copy(condition = condition) } },
+                                        )
+                                        .alpha(if (available) 1f else 0.4f)
+                                        .padding(vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    RadioButton(selected = reminder.condition == condition, onClick = null, enabled = available)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(stringResource(condition.label()), style = MaterialTheme.typography.bodyLarge)
+                                        if (!available) {
+                                            Text(
+                                                stringResource(R.string.reminder_goal_needs_goal),
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+
+    pickingTime?.let { kind ->
+        val minute = (settings.reminders[kind] ?: Reminder.default(kind)).minuteOfDay
+        ReminderTimeDialog(
+            initialMinuteOfDay = minute,
+            onDismiss = { pickingTime = null },
+            onSet = { picked ->
+                viewModel.updateReminder(kind) { it.copy(minuteOfDay = picked) }
+                pickingTime = null
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTimeDialog(initialMinuteOfDay: Int, onDismiss: () -> Unit, onSet: (Int) -> Unit) {
+    val context = LocalContext.current
+    val state = rememberTimePickerState(
+        initialHour = initialMinuteOfDay / 60,
+        initialMinute = initialMinuteOfDay % 60,
+        is24Hour = android.text.format.DateFormat.is24HourFormat(context),
+    )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.reminder_time)) },
+        text = { TimePicker(state = state) },
+        confirmButton = { TextButton(onClick = { onSet(state.hour * 60 + state.minute) }) { Text(stringResource(R.string.set)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private fun ReminderKind.title(): Int = when (this) {
+    ReminderKind.DAILY -> R.string.reminder_daily
+    ReminderKind.STREAK -> R.string.reminder_streak
+}
+
+private fun ReminderKind.subtitle(): Int = when (this) {
+    ReminderKind.DAILY -> R.string.reminder_daily_subtitle
+    ReminderKind.STREAK -> R.string.reminder_streak_subtitle
+}
+
+private fun ReminderKind.icon(): ImageVector = when (this) {
+    ReminderKind.DAILY -> Icons.Filled.Alarm
+    ReminderKind.STREAK -> Icons.Filled.LocalFireDepartment
+}
+
+private fun DailyCondition.label(): Int = when (this) {
+    DailyCondition.ALWAYS -> R.string.reminder_condition_always
+    DailyCondition.NOT_FOCUSED -> R.string.reminder_condition_not_focused
+    DailyCondition.GOAL_NOT_MET -> R.string.reminder_condition_goal
+}
+
+// ---- Milestones -------------------------------------------------------------------------
+
+/** Every milestone by kind: reached ones with their date, the rest greyed out. */
+@Composable
+private fun MilestonesPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val milestones by viewModel.milestones.collectAsState()
+    val locale = currentLocale()
+    val dateFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
+    Column {
+        SubPageHeader(stringResource(R.string.milestones), stringResource(R.string.tab_settings), onBack)
+        milestones.groupBy { it.milestone.kind }.forEach { (kind, list) ->
+            SectionLabel(stringResource(kind.sectionTitle()))
+            // Each kind is one row of cards, scrolled sideways.
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(list, key = { it.milestone.target }) { progress ->
+                    MilestoneCard(
+                        title = milestoneTitle(progress.milestone),
+                        date = progress.reachedOn?.format(dateFormat),
+                    )
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(16.dp))
+    }
+}
+
+/** One milestone: greyed out until reached, then with the date it was. */
+@Composable
+private fun MilestoneCard(title: String, date: String?) {
+    val reached = date != null
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .width(140.dp)
+            .alpha(if (reached) 1f else 0.4f),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(if (reached) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Filled.EmojiEvents,
+                    contentDescription = null,
+                    tint = if (reached) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            // Two lines for every title, so the cards in a row line up.
+            Text(title, style = MaterialTheme.typography.titleSmall, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                date ?: stringResource(R.string.milestone_not_reached),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+private fun MilestoneKind.sectionTitle(): Int = when (this) {
+    MilestoneKind.TOTAL_HOURS -> R.string.milestones_time
+    MilestoneKind.DAY_STREAK -> R.string.milestones_day_streak
+    MilestoneKind.SESSIONS -> R.string.milestones_sessions
+    MilestoneKind.GOAL_STREAK -> R.string.milestones_goal_streak
+}
 
 /** A focus target for each day of the week; a day without one is skipped by the goal streak. */
 @Composable

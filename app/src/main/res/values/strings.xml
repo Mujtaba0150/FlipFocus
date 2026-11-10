@@ -138,6 +138,59 @@
     <string name="automation">Automation</string>
     <string name="automation_start">Let other apps start sessions</string>
     <string name="automation_start_subtitle">Tasker, KWGT and similar apps can start a session; it still waits for you to flip the phone</string>
+    <string name="reminders">Reminders</string>
+    <string name="reminders_subtitle">A nudge to focus, when it applies</string>
+    <string name="reminders_channel_description">Reminders to focus, set in Settings → Reminders</string>
+    <string name="reminder_daily">Daily reminder</string>
+    <string name="reminder_daily_subtitle">On the days you pick, at a set time</string>
+    <string name="reminder_condition_always">Always</string>
+    <string name="reminder_condition_not_focused">Only if not focused yet</string>
+    <string name="reminder_condition_goal">Only if today\'s goal isn\'t reached</string>
+    <string name="reminders_exact_title">Exact reminder times</string>
+    <string name="reminders_exact_body">Without \"Alarms &amp; reminders\", Android may send reminders up to an hour late</string>
+    <string name="reminder_goal_needs_goal">Set a daily goal first</string>
+    <string name="reminder_streak">Streak at risk</string>
+    <string name="reminder_streak_subtitle">Only if your day streak would end today</string>
+    <string name="reminder_time">Time</string>
+    <string name="reminders_notifications_off">Notifications are off for FaceDown, so reminders can\'t be shown</string>
+    <string name="allow">Allow</string>
+    <string name="reminder_daily_title">Time to focus</string>
+    <string name="reminder_daily_text">Flip your phone face down and get going.</string>
+    <string name="reminder_not_focused_title">No focus yet today</string>
+    <string name="reminder_not_focused_text">Even a short session counts.</string>
+    <!-- "1h 20m left for today's goal" -->
+    <string name="reminder_goal_title">%1$s left for today\'s goal</string>
+    <string name="reminder_goal_text">You\'ve focused %1$s of %2$s.</string>
+    <plurals name="reminder_streak_title">
+        <item quantity="one">Keep your %d-day streak going</item>
+        <item quantity="other">Keep your %d-day streak going</item>
+    </plurals>
+    <string name="reminder_streak_text">You haven\'t focused yet today.</string>
+    <string name="milestones">Milestones</string>
+    <string name="milestones_subtitle">Focus time, streaks and sessions you\'ve reached</string>
+    <string name="milestone_not_reached">Not reached yet</string>
+    <string name="milestones_time">Focus time</string>
+    <string name="milestones_day_streak">Day streak</string>
+    <string name="milestones_sessions">Sessions</string>
+    <string name="milestones_goal_streak">Goal streak</string>
+    <!-- Result dialog: "Milestone: 10 hours focused". -->
+    <string name="milestone_reached">Milestone: %1$s</string>
+    <plurals name="milestone_hours">
+        <item quantity="one">%d hour focused</item>
+        <item quantity="other">%d hours focused</item>
+    </plurals>
+    <plurals name="milestone_day_streak">
+        <item quantity="one">%d-day streak</item>
+        <item quantity="other">%d-day streak</item>
+    </plurals>
+    <plurals name="milestone_sessions">
+        <item quantity="one">First session</item>
+        <item quantity="other">%d sessions</item>
+    </plurals>
+    <plurals name="milestone_goal_streak">
+        <item quantity="one">%d day meeting your goal</item>
+        <item quantity="other">%d days in a row meeting your goal</item>
+    </plurals>
     <string name="streak_short">Streak</string>
     <string name="goal_streak_short">Goal</string>
     <!-- Stats Today card with a goal: "of 2h". -->
@@ -413,6 +466,8 @@
     <string name="onboarding_dnd_body">Lets FaceDown OSS silence other notifications while you focus.</string>
     <string name="onboarding_lock_screen_title">Lock-screen timer</string>
     <string name="onboarding_lock_screen_body">Shows the running timer on your lock screen, with pause and give up, like a music player. Needs \"Display over other apps\". You can turn it off in Settings → Timer options.</string>
+    <string name="onboarding_exact_title">Reminders on time</string>
+    <string name="onboarding_exact_body">\"Alarms &amp; reminders\" lets reminders arrive right at the time you set. Without it, Android may send them up to an hour late.</string>
     <string name="onboarding_allow">Allow</string>
     <string name="onboarding_allowed">Allowed</string>
     <string name="onboarding_defaults_title">Your defaults</string>

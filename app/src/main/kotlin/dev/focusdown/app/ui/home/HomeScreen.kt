@@ -1,5 +1,8 @@
 package dev.focusdown.app.ui.home
 
+import dev.focusdown.app.ui.components.milestoneTitle
+import dev.focusdown.app.domain.stats.Milestone
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import dev.focusdown.app.ui.components.formatDurationShort
 import androidx.compose.ui.semantics.semantics
@@ -119,6 +122,7 @@ fun HomeRoute(
     val pendingHidden by viewModel.pendingHidden.collectAsState()
     val todayGoal by viewModel.todayGoal.collectAsState()
     val goalReached by viewModel.goalReached.collectAsState()
+    val milestonesReached by viewModel.milestonesReached.collectAsState()
 
     // Each time the app comes back, a widget session still waiting for its category is asked about again.
     LifecycleStartEffect(Unit) {
@@ -157,6 +161,7 @@ fun HomeRoute(
         onHidePending = viewModel::hidePending,
         todayGoal = todayGoal,
         goalReached = goalReached,
+        milestonesReached = milestonesReached,
     )
 }
 
@@ -194,6 +199,7 @@ private fun HomeScreen(
     onHidePending: () -> Unit,
     todayGoal: GoalProgress?,
     goalReached: Boolean,
+    milestonesReached: List<Milestone>,
 ) {
     // Failed/Completed aren't full screens of their own — the setup screen underneath is
     // always this, so a session ending doesn't feel like hitting a dead end; a dialog just
@@ -276,6 +282,7 @@ private fun HomeScreen(
                     onNotesChanged = onCompletedNotesChanged,
                     onDismiss = onDismissResult,
                     goalReached = goalReached,
+                    milestones = milestonesReached,
                 )
             }
         }
@@ -554,6 +561,16 @@ internal fun SetupContent(
                 TextButton(onClick = { showDndAccessDialog = false }) { Text(stringResource(R.string.not_now)) }
             },
         )
+    }
+}
+
+/** A line on the result dialog for something this session achieved. */
+@Composable
+private fun ResultHighlight(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -1304,6 +1321,8 @@ private fun SessionCompleteDialog(
     onDone: (SessionCategory, String) -> Unit = { _, _ -> onDismiss() },
     /** This session took the day past its goal. */
     goalReached: Boolean = false,
+    /** Milestones this session reached. */
+    milestones: List<Milestone> = emptyList(),
 ) {
     val categoryRequired = initialCategory == null
     var selectedCategory by remember(key) { mutableStateOf(initialCategory) }
@@ -1319,11 +1338,11 @@ private fun SessionCompleteDialog(
                 Text(stringResource(R.string.nice_work), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 if (goalReached) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Flag, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.goal_reached), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    }
+                    ResultHighlight(Icons.Filled.Flag, stringResource(R.string.goal_reached))
+                }
+                milestones.forEach { milestone ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ResultHighlight(Icons.Filled.EmojiEvents, stringResource(R.string.milestone_reached, milestoneTitle(milestone)))
                 }
 
                 Spacer(modifier = Modifier.height(20.dp))

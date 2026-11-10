@@ -57,6 +57,15 @@ class SettingsRepository(context: Context) {
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
             automationEnabled = this[Keys.AUTOMATION] ?: defaults.automationEnabled,
+            reminders = ReminderKind.entries.associateWith { kind ->
+                val default = Reminder.default(kind)
+                Reminder(
+                    enabled = this[Keys.reminderEnabled(kind)] ?: default.enabled,
+                    minuteOfDay = (this[Keys.reminderMinute(kind)] ?: default.minuteOfDay).coerceIn(0, 24 * 60 - 1),
+                    days = (this[Keys.reminderDays(kind)] ?: default.days) and Reminder.ALL_DAYS,
+                    condition = enumOrDefault(this[Keys.reminderCondition(kind)], default.condition),
+                )
+            },
             dailyGoals = this[Keys.DAILY_GOALS]
                 ?.split(',')
                 ?.mapNotNull { it.toIntOrNull()?.coerceAtLeast(0) }
@@ -104,6 +113,12 @@ class SettingsRepository(context: Context) {
         this[Keys.NO_PAUSE] = s.noPauseEnabled
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
         this[Keys.AUTOMATION] = s.automationEnabled
+        s.reminders.forEach { (kind, reminder) ->
+            this[Keys.reminderEnabled(kind)] = reminder.enabled
+            this[Keys.reminderMinute(kind)] = reminder.minuteOfDay
+            this[Keys.reminderDays(kind)] = reminder.days
+            this[Keys.reminderCondition(kind)] = reminder.condition.name
+        }
         this[Keys.DAILY_GOALS] = s.dailyGoals.minutesByWeekday.joinToString(",")
         this[Keys.TILE_MINUTES] = s.tile.minutes
         this[Keys.TILE_CATEGORY] = s.tile.categoryId
@@ -162,6 +177,10 @@ class SettingsRepository(context: Context) {
         val MARK_MONTH_STARTS = booleanPreferencesKey("mark_month_starts")
         val SHOW_GOAL_BAR = booleanPreferencesKey("show_goal_bar")
         val AUTOMATION = booleanPreferencesKey("automation_enabled")
+        fun reminderEnabled(kind: ReminderKind) = booleanPreferencesKey("reminder_${kind.name.lowercase()}_enabled")
+        fun reminderMinute(kind: ReminderKind) = intPreferencesKey("reminder_${kind.name.lowercase()}_minute")
+        fun reminderDays(kind: ReminderKind) = intPreferencesKey("reminder_${kind.name.lowercase()}_days")
+        fun reminderCondition(kind: ReminderKind) = stringPreferencesKey("reminder_${kind.name.lowercase()}_condition")
         val SHOW_GOAL_DOTS = booleanPreferencesKey("show_goal_dots")
         val MONTH_START_COLOR = intPreferencesKey("month_start_color")
         val PURE_BLACK = booleanPreferencesKey("pure_black")

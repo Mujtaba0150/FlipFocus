@@ -56,6 +56,40 @@ data class RingSettings(
     val fade: Boolean = true,
 )
 
+/**
+ * The reminder notifications: the daily one (on its days, as its [DailyCondition] allows)
+ * and the streak one (only if a day streak would end today).
+ */
+enum class ReminderKind(val defaultEnabled: Boolean, val defaultMinuteOfDay: Int) {
+    DAILY(false, 9 * 60),
+    STREAK(true, 20 * 60),
+}
+
+/** When the daily reminder goes out on its days. */
+enum class DailyCondition {
+    ALWAYS,
+    /** Only if there's been no session that day. */
+    NOT_FOCUSED,
+    /** Only if that day's goal isn't met yet (and there is one). */
+    GOAL_NOT_MET,
+}
+
+/** One reminder: whether it's on and its time (minutes after midnight); the daily one also has days and a condition. */
+data class Reminder(
+    val enabled: Boolean,
+    val minuteOfDay: Int,
+    /** Bit 0 = Monday … bit 6 = Sunday. */
+    val days: Int = ALL_DAYS,
+    val condition: DailyCondition = DailyCondition.ALWAYS,
+) {
+    fun onDay(dayOfWeek: java.time.DayOfWeek): Boolean = days and (1 shl (dayOfWeek.value - 1)) != 0
+
+    companion object {
+        const val ALL_DAYS = 0b1111111
+        fun default(kind: ReminderKind) = Reminder(kind.defaultEnabled, kind.defaultMinuteOfDay)
+    }
+}
+
 /** What a plain tap on the Quick Settings tile starts. */
 data class TileDefaults(
     val minutes: Int = 25,
@@ -77,6 +111,7 @@ data class AppSettings(
     /** Show the running timer over the lock screen (needs "Display over other apps"). */
     val lockScreenEnabled: Boolean = false,
     val tile: TileDefaults = TileDefaults(),
+    val reminders: Map<ReminderKind, Reminder> = ReminderKind.entries.associateWith { Reminder.default(it) },
     /** Other apps (Tasker, KWGT…) may start sessions; see docs/automation.md. */
     val automationEnabled: Boolean = true,
     /** Daily focus goals in minutes, Monday..Sunday; 0 = no goal that day. */

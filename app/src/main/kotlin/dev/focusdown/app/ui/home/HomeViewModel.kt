@@ -24,6 +24,7 @@ import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.ui.components.resolve
 import java.time.ZoneId
 import java.time.LocalDate
+import dev.focusdown.app.domain.stats.Milestone
 import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.data.goals.GoalHistory
 import dev.focusdown.app.domain.model.SessionConfig
@@ -149,6 +150,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val goalReached: StateFlow<Boolean> = connectedBinder
         .flatMapLatest { it?.service?.goalReached ?: flowOf(false) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** Milestones the session that just finished reached, for the result dialog. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val milestonesReached: StateFlow<List<Milestone>> = connectedBinder
+        .flatMapLatest { it?.service?.milestonesReached ?: flowOf(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Today's focus so far against today's goal, or `null` when today has no goal (or the bar is off). Read when

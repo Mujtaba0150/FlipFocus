@@ -40,6 +40,10 @@ import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
+import dev.focusdown.app.domain.model.SessionRecord
+import dev.focusdown.app.domain.model.SessionResult
+import dev.focusdown.app.domain.stats.Milestone
+import dev.focusdown.app.domain.stats.MilestoneCalculator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -97,6 +101,10 @@ class FocusForegroundService : LifecycleService() {
      */
     val categoryRequired: StateFlow<Boolean> = mutableCategoryRequired.asStateFlow()
     private var lockScreenEnabled = false
+
+    private val mutableMilestones = MutableStateFlow<List<Milestone>>(emptyList())
+    /** Milestones the session that just finished reached (for the result dialog). */
+    val milestonesReached: StateFlow<List<Milestone>> = mutableMilestones.asStateFlow()
 
     private val mutableGoalReached = MutableStateFlow(false)
     /** The session that just finished took its day past the daily goal (for the result dialog). */
@@ -233,6 +241,7 @@ class FocusForegroundService : LifecycleService() {
         activeCategory = category
         mutableCategoryRequired.value = config.categoryRequired
         mutableGoalReached.value = false
+        mutableMilestones.value = emptyList()
         alertedForTarget = false
         engine.start(config, category)
     }
@@ -247,6 +256,7 @@ class FocusForegroundService : LifecycleService() {
 
     private fun onPhaseChanged(phase: TimerPhase) {
         broadcastIfChanged(phase)
+        sessionActive = phase !is TimerPhase.Idle && phase !is TimerPhase.Completed && phase !is TimerPhase.Failed
         val dndForSession = activeConfig?.dndEnabled == true
         when (phase) {
             is TimerPhase.Idle -> {
@@ -269,23 +279,24 @@ class FocusForegroundService : LifecycleService() {
                 val target = activeConfig?.targetSeconds
                 if (target != null && phase.result.focusedSeconds >= target) alertTargetReached()
                 // The onboarding test drive is never saved (or backed up).
-                if (activeConfig?.practice != true) {
-                    // Before it's saved, so the day's total doesn't count this session twice.
-                    lifecycleScope.launch { checkDailyGoal(phase.result.startedAtEpochMillis, phase.result.focusedSeconds) }
-                }
-                if (activeConfig?.categoryRequired == true) {
-                    // Widget session: waits for a category before it's saved (and backed up).
+                val config = activeConfig
+                if (config != null && !config.practice) {
+                    // One step after another: the goal and milestones are checked before the
+                    // session is saved, so it isn't counted twice.
                     lifecycleScope.launch {
-                        pendingStore.add(
-                            PendingSession(phase.result.startedAtEpochMillis, phase.result.focusedSeconds, phase.result.pickupCount),
-                        )
-                        announceFinished(phase)
-                    }
-                } else if (activeConfig?.practice != true) {
-                    lifecycleScope.launch {
-                        repository.recordSession(phase.result)
-                        announceFinished(phase)
-                        runAutoBackup()
+                        checkDailyGoal(phase.result.startedAtEpochMillis, phase.result.focusedSeconds)
+                        checkMilestones(phase.result)
+                        if (config.categoryRequired) {
+                            // Widget session: waits for a category before it's saved (and backed up).
+                            pendingStore.add(
+                                PendingSession(phase.result.startedAtEpochMillis, phase.result.focusedSeconds, phase.result.pickupCount),
+                            )
+                            announceFinished(phase)
+                        } else {
+                            repository.recordSession(phase.result)
+                            announceFinished(phase)
+                            runAutoBackup()
+                        }
                     }
                 }
                 // Stays alive (but not foreground) until the result dialog is dismissed —
@@ -326,6 +337,25 @@ class FocusForegroundService : LifecycleService() {
             mutableGoalReached.value = true
             notifyGoalReached(goal)
         }
+    }
+
+    /**
+     * The milestones this session reaches: the history (widget sessions waiting for a category
+     * included) with and without it. Widget sessions don't show the result dialog, so for
+     * them this goes unseen.
+     */
+    private suspend fun checkMilestones(result: SessionResult) {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val pending = pendingStore.pending.first().map {
+            SessionRecord(0, it.startedAtEpochMillis, it.focusedSeconds, it.pickupCount, null, null)
+        }
+        val history = repository.sessions.first() + pending
+        val goals = goalHistory.goalDays.first()
+        val before = MilestoneCalculator.calculate(history, goals, today, zone)
+        val thisOne = SessionRecord(0, result.startedAtEpochMillis, result.focusedSeconds, result.pickupCount, null, null)
+        val after = MilestoneCalculator.calculate(history + thisOne, goals, today, zone)
+        mutableMilestones.value = MilestoneCalculator.newlyReached(before, after)
     }
 
     private fun notifyGoalReached(goalSeconds: Long) {
@@ -470,7 +500,12 @@ class FocusForegroundService : LifecycleService() {
         manager.createNotificationChannel(channel)
     }
 
-    private companion object {
+    companion object {
+        /** A session is under way (reminders stay quiet then). */
+        @Volatile
+        var sessionActive = false
+            private set
+
         /** Outlives the service, so a state sent as it stops still goes out. */
         private val broadcastScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private const val TAG = "FocusService"

@@ -167,6 +167,11 @@ class FocusTimerEngine(
     private suspend fun runLoop(config: SessionConfig, category: SessionCategory, resuming: Boolean) {
         val targetSeconds = config.targetSeconds
 
+        if (orientationState.value != OrientationState.FACE_DOWN && config.waitForFlip && !resuming) {
+            // No countdown at all: waits, insisting on the flip, for as long as it takes.
+            mutablePhase.value = TimerPhase.WaitingToStart(0, untimed = true)
+            orientationState.first { it == OrientationState.FACE_DOWN }
+        }
         if (orientationState.value != OrientationState.FACE_DOWN) {
             var flippedInTime = runStartupGracePeriod(isResuming = resuming)
             if (!flippedInTime && config.practice && !resuming) {

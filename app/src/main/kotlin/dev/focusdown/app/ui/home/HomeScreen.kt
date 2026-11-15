@@ -1,5 +1,34 @@
 package dev.focusdown.app.ui.home
 
+import dev.focusdown.app.ui.components.pomodoroLengths
+import androidx.compose.material.icons.filled.ExpandMore
+import dev.focusdown.app.ui.components.PomodoroPresetDialog
+import dev.focusdown.app.ui.components.PomodoroPresetSheet
+import dev.focusdown.app.ui.components.PomodoroTimeline
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import dev.focusdown.app.domain.engine.PomodoroState
+import dev.focusdown.app.domain.engine.PomodoroStage
+import dev.focusdown.app.domain.engine.PomodoroPlan
 import dev.focusdown.app.ui.components.milestoneTitle
 import dev.focusdown.app.domain.stats.Milestone
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -123,6 +152,10 @@ fun HomeRoute(
     val todayGoal by viewModel.todayGoal.collectAsState()
     val goalReached by viewModel.goalReached.collectAsState()
     val milestonesReached by viewModel.milestonesReached.collectAsState()
+    val pomodoro by viewModel.pomodoro.collectAsState()
+    val pomodoroMode by viewModel.pomodoroMode.collectAsState()
+    val pomodoroPlan by viewModel.pomodoroPlan.collectAsState()
+    val pomodoroPresets by viewModel.pomodoroPresets.collectAsState()
 
     // Each time the app comes back, a widget session still waiting for its category is asked about again.
     LifecycleStartEffect(Unit) {
@@ -162,6 +195,17 @@ fun HomeRoute(
         todayGoal = todayGoal,
         goalReached = goalReached,
         milestonesReached = milestonesReached,
+        pomodoro = pomodoro,
+        pomodoroMode = pomodoroMode,
+        pomodoroPlan = pomodoroPlan,
+        pomodoroPresets = pomodoroPresets,
+        onPomodoroModeChanged = viewModel::setPomodoroMode,
+        onPomodoroPlanChanged = viewModel::updatePomodoroPlan,
+        onStartPomodoro = viewModel::startPomodoro,
+        onAddPomodoroPreset = viewModel::addPomodoroPreset,
+        onSkipBreak = viewModel::skipBreak,
+        onRetryRound = viewModel::retryRound,
+        onEndPomodoro = viewModel::endPomodoro,
     )
 }
 
@@ -200,6 +244,18 @@ private fun HomeScreen(
     todayGoal: GoalProgress?,
     goalReached: Boolean,
     milestonesReached: List<Milestone>,
+    /** The running Pomodoro, `null` outside one. */
+    pomodoro: PomodoroState?,
+    pomodoroMode: Boolean,
+    pomodoroPlan: PomodoroPlan,
+    pomodoroPresets: List<PomodoroPlan>,
+    onPomodoroModeChanged: (Boolean) -> Unit,
+    onPomodoroPlanChanged: ((PomodoroPlan) -> PomodoroPlan) -> Unit,
+    onStartPomodoro: () -> Unit,
+    onAddPomodoroPreset: (PomodoroPlan) -> Unit,
+    onSkipBreak: () -> Unit,
+    onRetryRound: () -> Unit,
+    onEndPomodoro: () -> Unit,
 ) {
     // Failed/Completed aren't full screens of their own — the setup screen underneath is
     // always this, so a session ending doesn't feel like hitting a dead end; a dialog just
@@ -221,10 +277,31 @@ private fun HomeScreen(
             onPresetSelected = onPresetSelected,
             onFreehandSelected = onFreehandSelected,
             todayGoal = todayGoal,
+            pomodoroMode = pomodoroMode,
+            pomodoroPlan = pomodoroPlan,
+            pomodoroPresets = pomodoroPresets,
+            onPomodoroModeChanged = onPomodoroModeChanged,
+            onPomodoroPlanChanged = onPomodoroPlanChanged,
+            onStartPomodoro = onStartPomodoro,
+            onAddPomodoroPreset = onAddPomodoroPreset,
         )
     }
 
+    // A Pomodoro's breaks and ends are its own; during a round the usual screens show, with
+    // the round above them.
+    val pomodoroScreen: (@Composable () -> Unit)? = when (pomodoro?.stage) {
+        PomodoroStage.BREAK -> { { BreakContent(pomodoro, onSkip = onSkipBreak, onEnd = onEndPomodoro) } }
+        PomodoroStage.ROUND_FAILED -> { { setupContent(); RoundFailedDialog(onRetry = onRetryRound, onEnd = onEndPomodoro) } }
+        PomodoroStage.DONE -> { { setupContent(); PomodoroDoneDialog(pomodoro, goalReached, milestonesReached, onDismiss = onEndPomodoro) } }
+        // Between a round finishing and its break starting.
+        PomodoroStage.FOCUS -> if (phase is TimerPhase.Completed || phase is TimerPhase.Failed) { { setupContent() } } else null
+        null -> null
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
+      if (pomodoroScreen != null) {
+        pomodoroScreen()
+      } else CompositionLocalProvider(LocalPomodoroRound provides pomodoro) {
         when (phase) {
             is TimerPhase.Idle -> setupContent()
 
@@ -286,6 +363,7 @@ private fun HomeScreen(
                 )
             }
         }
+      }
 
         // A widget session (just finished, or from before) needs its category before it's saved.
         val setupShowing = phase is TimerPhase.Idle || (phase is TimerPhase.Completed && awaitingCategory)
@@ -338,7 +416,17 @@ internal fun SetupContent(
     showFreehand: Boolean = true,
     /** Shown as a bar between the session options and the presets; `null` without a goal today. */
     todayGoal: GoalProgress? = null,
+    /** Timer or Pomodoro; `null` leaves out the switch (the Quick Settings tile's sheet). */
+    pomodoroMode: Boolean? = null,
+    pomodoroPlan: PomodoroPlan = PomodoroPlan(),
+    pomodoroPresets: List<PomodoroPlan> = PomodoroPlan.DEFAULT_PRESETS,
+    onPomodoroModeChanged: (Boolean) -> Unit = {},
+    onPomodoroPlanChanged: ((PomodoroPlan) -> PomodoroPlan) -> Unit = {},
+    onStartPomodoro: () -> Unit = {},
+    /** Adds a preset (from the presets sheet) and picks it. */
+    onAddPomodoroPreset: (PomodoroPlan) -> Unit = {},
 ) {
+    val pomodoroOn = pomodoroMode == true
     val context = LocalContext.current
     var showDndAccessDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -354,8 +442,13 @@ internal fun SetupContent(
     // Tapping the number in the ring sets a one-off duration that isn't saved as a preset.
     var showCustomDialog by rememberSaveable { mutableStateOf(false) }
 
-    val endsAtLabel = selectedMinutes?.let { stringResource(R.string.ends_at, formatEndTime(it * 60L)) }
-        ?: stringResource(R.string.ends_at_unknown)
+    val endsAtLabel = if (pomodoroOn) {
+        // The whole Pomodoro, breaks included.
+        stringResource(R.string.ends_at, formatEndTime(pomodoroPlan.totalMinutes * 60L))
+    } else {
+        selectedMinutes?.let { stringResource(R.string.ends_at, formatEndTime(it * 60L)) }
+            ?: stringResource(R.string.ends_at_unknown)
+    }
 
     // Two rows of roughly equal width; presets are added/edited in Settings → Durations.
     val splitIndex = (presetMinutes.size + 1) / 2
@@ -365,10 +458,15 @@ internal fun SetupContent(
     // Hero (ring + mode toggles) and controls (durations, categories, start) are laid out
     // top-to-bottom in portrait and side by side in landscape, where stacking them clips.
     val heroBlock: @Composable (Dp) -> Unit = { ringSize ->
+        if (pomodoroMode != null) {
+            PomodoroModeSwitch(pomodoroOn, onPomodoroModeChanged)
+            Spacer(modifier = Modifier.height(16.dp))
+        }
         DurationRing(
-            selectedMinutes = selectedMinutes,
+            selectedMinutes = if (pomodoroOn) pomodoroPlan.focusMinutes else selectedMinutes,
             endsAtLabel = endsAtLabel,
             ringSize = ringSize,
+            // In Pomodoro the length comes from the preset, changed in the presets sheet.
             onEditDuration = { showCustomDialog = true },
         )
 
@@ -378,7 +476,8 @@ internal fun SetupContent(
             modifier = Modifier.spotlightTarget("timer.modes"),
             horizontalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            WithTooltip(
+            // A Pomodoro round ends when its time is up, for the break: no overtime.
+            if (!pomodoroOn) WithTooltip(
                 tooltipText = stringResource(R.string.overtime_tooltip),
             ) {
                 SlashToggleIconButton(
@@ -423,9 +522,18 @@ internal fun SetupContent(
             verticalArrangement = Arrangement.spacedBy((-8).dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            DurationChipRow(firstChipRow, selectedMinutes, onPresetTapped = { selectedMinutes = it })
-            if (secondChipRow.isNotEmpty()) {
-                DurationChipRow(secondChipRow, selectedMinutes, onPresetTapped = { selectedMinutes = it })
+            if (pomodoroOn) {
+                PomodoroPlanPicker(
+                    presets = pomodoroPresets,
+                    plan = pomodoroPlan,
+                    onPick = { preset -> onPomodoroPlanChanged { preset } },
+                    onAdd = onAddPomodoroPreset,
+                )
+            } else {
+                DurationChipRow(firstChipRow, selectedMinutes, onPresetTapped = { selectedMinutes = it })
+                if (secondChipRow.isNotEmpty()) {
+                    DurationChipRow(secondChipRow, selectedMinutes, onPresetTapped = { selectedMinutes = it })
+                }
             }
         }
 
@@ -449,10 +557,10 @@ internal fun SetupContent(
                     .height(56.dp)
                     .spotlightTarget("timer.start"),
             ) {
-                WithTooltip(tooltipText = stringResource(R.string.start_tooltip)) {
+                WithTooltip(tooltipText = stringResource(if (pomodoroOn) R.string.pomodoro_start_tooltip else R.string.start_tooltip)) {
                     Button(
-                        onClick = { selectedMinutes?.let(onPresetSelected) },
-                        enabled = selectedMinutes != null,
+                        onClick = { if (pomodoroOn) onStartPomodoro() else selectedMinutes?.let(onPresetSelected) },
+                        enabled = pomodoroOn || selectedMinutes != null,
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         Text(stringResource(R.string.start))
@@ -460,7 +568,7 @@ internal fun SetupContent(
                 }
             }
 
-            if (showFreehand) Box(
+            if (showFreehand && !pomodoroOn) Box(
                 modifier = Modifier
                     .size(56.dp)
                     .spotlightTarget("timer.freehand"),
@@ -479,8 +587,9 @@ internal fun SetupContent(
     }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val portraitRing = if (pomodoroMode != null) (maxHeight - 500.dp).coerceIn(180.dp, 250.dp) else 250.dp
         if (maxWidth > maxHeight) {
-            val ringSize = (maxHeight - 90.dp).coerceIn(140.dp, 250.dp)
+            val ringSize = (maxHeight - if (pomodoroMode != null) 150.dp else 90.dp).coerceIn(120.dp, 250.dp)
             Row(
                 modifier = Modifier
                     .fillMaxSize()
@@ -515,7 +624,8 @@ internal fun SetupContent(
                     ScreenTitle(title)
                     Spacer(modifier = Modifier.height(16.dp))
                 }
-                heroBlock(250.dp)
+                // The mode switch takes some room, so the ring gives way on short screens.
+                heroBlock(portraitRing)
                 Spacer(modifier = Modifier.weight(1f))
                 // Midway between the session options and the presets.
                 if (todayGoal != null) {
@@ -527,7 +637,19 @@ internal fun SetupContent(
         }
     }
 
-    if (showCustomDialog) {
+    if (showCustomDialog && pomodoroOn) {
+        // A one-off Pomodoro: it becomes the current plan without being added to the presets.
+        PomodoroPresetDialog(
+            title = stringResource(R.string.pomodoro_custom),
+            initial = pomodoroPlan,
+            confirmLabel = stringResource(R.string.set),
+            onDismiss = { showCustomDialog = false },
+            onConfirm = { plan ->
+                onPomodoroPlanChanged { plan }
+                showCustomDialog = false
+            },
+        )
+    } else if (showCustomDialog) {
         CustomDurationDialog(
             initialMinutes = selectedMinutes,
             title = stringResource(R.string.set_duration),
@@ -609,7 +731,8 @@ private fun DurationRing(
     selectedMinutes: Int?,
     endsAtLabel: String,
     ringSize: Dp = 250.dp,
-    onEditDuration: () -> Unit,
+    /** `null`: the number can't be tapped to change it. */
+    onEditDuration: (() -> Unit)?,
 ) {
     FocusRing(
         progress = ((selectedMinutes ?: 0) / 60f).coerceAtMost(1f),
@@ -624,7 +747,13 @@ private fun DurationRing(
                 modifier = Modifier
                     .spotlightTarget("timer.duration")
                     .clip(RoundedCornerShape(20.dp))
-                    .clickable(onClickLabel = stringResource(R.string.set_custom_duration_action), onClick = onEditDuration)
+                    .then(
+                        if (onEditDuration != null) {
+                            Modifier.clickable(onClickLabel = stringResource(R.string.set_custom_duration_action), onClick = onEditDuration)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
@@ -638,8 +767,8 @@ private fun DurationRing(
                         text = pluralStringResource(R.plurals.minutes_unit, selectedMinutes ?: 0),
                         style = if (compact) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium,
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Icon(
+                    if (onEditDuration != null) Spacer(modifier = Modifier.width(4.dp))
+                    if (onEditDuration != null) Icon(
                         Icons.Filled.Edit,
                         contentDescription = null,
                         modifier = Modifier.size(if (compact) 12.dp else 14.dp),
@@ -874,7 +1003,11 @@ private fun WaitingToStartContent(
         },
         message = {
             Text(
-                text = stringResource(if (untimed) R.string.flip_to_start_test else R.string.flip_to_begin),
+                text = when {
+                    LocalPomodoroRound.current != null -> stringResource(R.string.pomodoro_flip_to_start)
+                    untimed -> stringResource(R.string.flip_to_start_test)
+                    else -> stringResource(R.string.flip_to_begin)
+                },
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
@@ -902,6 +1035,7 @@ private fun SessionLayout(
     message: @Composable () -> Unit,
     actions: @Composable () -> Unit,
 ) {
+    val round = LocalPomodoroRound.current
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         if (maxWidth > maxHeight) {
             val ringSize = (maxHeight - 48.dp).coerceIn(140.dp, portraitRingSize)
@@ -917,6 +1051,10 @@ private fun SessionLayout(
                     modifier = Modifier.weight(1f),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
+                    if (round != null) {
+                        RoundProgress(round)
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
                     message()
                     Spacer(modifier = Modifier.height(24.dp))
                     actions()
@@ -937,6 +1075,10 @@ private fun SessionLayout(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
                 ) {
+                    if (round != null) {
+                        RoundProgress(round)
+                        Spacer(modifier = Modifier.height(24.dp))
+                    }
                     ring(portraitRingSize)
                     Spacer(modifier = Modifier.height(32.dp))
                     message()
@@ -1473,4 +1615,224 @@ private fun formatStopwatch(totalSeconds: Long): String {
 private fun formatEndTime(secondsFromNow: Long): String {
     val endMillis = System.currentTimeMillis() + secondsFromNow.coerceAtLeast(0) * 1_000L
     return DateFormat.getTimeFormat(LocalContext.current).format(Date(endMillis))
+}
+
+// ---- Pomodoro -------------------------------------------------------------------------------
+
+/** The Pomodoro under way, for the in-session screens to show which round it is; `null` outside one. */
+private val LocalPomodoroRound = compositionLocalOf<PomodoroState?> { null }
+
+@Composable
+private fun PomodoroModeSwitch(pomodoroOn: Boolean, onChange: (Boolean) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(260.dp)) {
+        listOf(false, true).forEachIndexed { index, pomodoro ->
+            SegmentedButton(
+                selected = pomodoroOn == pomodoro,
+                onClick = { onChange(pomodoro) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+            ) {
+                Text(stringResource(if (pomodoro) R.string.pomodoro else R.string.mode_timer))
+            }
+        }
+    }
+}
+
+/**
+ * The picked Pomodoro, drawn to scale with its minutes and described underneath; a tap opens
+ * every preset to choose from.
+ */
+@Composable
+private fun PomodoroPlanPicker(
+    presets: List<PomodoroPlan>,
+    plan: PomodoroPlan,
+    onPick: (PomodoroPlan) -> Unit,
+    onAdd: (PomodoroPlan) -> Unit,
+) {
+    var showSheet by rememberSaveable { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        // Tapping a block shows its length; the words under it open the presets.
+        PomodoroTimeline(plan, labels = false, barHeight = 10.dp, tapForTimes = true)
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(12.dp))
+                .clickable(onClickLabel = stringResource(R.string.pomodoro_change_preset)) { showSheet = true }
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(pomodoroLengths(plan), style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center, modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Filled.ExpandMore, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+    }
+    if (showSheet) {
+        PomodoroPresetSheet(
+            presets = presets,
+            selected = plan,
+            onPick = { onPick(it); showSheet = false },
+            onAdd = { onAdd(it); showSheet = false },
+            onDismiss = { showSheet = false },
+        )
+    }
+}
+
+/** "Round 2 of 4" over a dot per round: done ones filled, the current one ringed. */
+@Composable
+private fun RoundProgress(state: PomodoroState) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            stringResource(R.string.pomodoro_round_of, state.round, state.plan.rounds),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val primary = MaterialTheme.colorScheme.primary
+            repeat(state.plan.rounds) { index ->
+                val done = index < state.roundsCompleted
+                val current = index == state.round - 1 && state.stage == PomodoroStage.FOCUS
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(if (done) primary else primary.copy(alpha = 0.25f))
+                        .then(if (current) Modifier.border(2.dp, primary, CircleShape) else Modifier),
+                )
+            }
+        }
+    }
+}
+
+/** Between rounds: the break counting down, with the phone free to use. */
+@Composable
+private fun BreakContent(state: PomodoroState, onSkip: () -> Unit, onEnd: () -> Unit) {
+    val color = MaterialTheme.colorScheme.tertiary
+    SessionLayout(
+        portraitRingSize = 270.dp,
+        ring = { size ->
+            FocusRing(
+                progress = if (state.breakSeconds > 0) state.breakSecondsLeft / state.breakSeconds.toFloat() else 0f,
+                color = color,
+                trackColor = color.copy(alpha = 0.25f),
+                animate = true,
+                modifier = Modifier.size(size),
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(formatStopwatch(state.breakSecondsLeft.toLong()), style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Black)
+                    Text(stringResource(R.string.remaining), style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        },
+        message = {
+            Text(
+                stringResource(if (state.longBreak) R.string.pomodoro_long_break else R.string.pomodoro_short_break),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.pomodoro_break_detail),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            RoundProgress(state)
+        },
+        actions = {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(modifier = Modifier.weight(1f)) {
+                    BottomActionButton(
+                        label = stringResource(R.string.pomodoro_end),
+                        tooltipText = stringResource(R.string.pomodoro_end_tooltip),
+                        onClick = onEnd,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ),
+                    )
+                }
+                Box(modifier = Modifier.weight(1f)) {
+                    BottomActionButton(
+                        label = stringResource(R.string.pomodoro_skip_break),
+                        tooltipText = stringResource(R.string.pomodoro_skip_break_tooltip),
+                        onClick = onSkip,
+                    )
+                }
+            }
+        },
+    )
+}
+
+/** A round was failed: the rounds before it stay saved; try it again, or stop there. */
+@Composable
+private fun RoundFailedDialog(onRetry: () -> Unit, onEnd: () -> Unit) {
+    Dialog(onDismissRequest = {}) {
+        Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(stringResource(R.string.pomodoro_round_failed), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.pomodoro_round_failed_body),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(24.dp))
+                Button(
+                    onClick = onRetry,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                ) {
+                    Text(stringResource(R.string.pomodoro_retry_round))
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                TextButton(onClick = onEnd, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.pomodoro_end))
+                }
+            }
+        }
+    }
+}
+
+/** Every round done: what the Pomodoro added up to. */
+@Composable
+private fun PomodoroDoneDialog(state: PomodoroState, goalReached: Boolean, milestones: List<Milestone>, onDismiss: () -> Unit) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(shape = RoundedCornerShape(28.dp), tonalElevation = 6.dp) {
+            Column(
+                modifier = Modifier
+                    .padding(24.dp)
+                    .fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(stringResource(R.string.pomodoro_done), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (goalReached) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ResultHighlight(Icons.Filled.Flag, stringResource(R.string.goal_reached))
+                }
+                milestones.forEach { milestone ->
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ResultHighlight(Icons.Filled.EmojiEvents, stringResource(R.string.milestone_reached, milestoneTitle(milestone)))
+                }
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    StatBlock(value = "${state.roundsCompleted}", label = pluralStringResource(R.plurals.pomodoro_rounds_label, state.roundsCompleted))
+                    StatBlock(value = formatDurationLong(state.focusedSeconds), label = stringResource(R.string.focused))
+                }
+                Spacer(modifier = Modifier.height(24.dp))
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                ) {
+                    Text(stringResource(R.string.done))
+                }
+            }
+        }
+    }
 }

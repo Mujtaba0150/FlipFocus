@@ -37,6 +37,10 @@ import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.sensor.OrientationSensorSource
 import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.engine.FocusTimerEngine
+import dev.focusdown.app.domain.engine.PomodoroController
+import dev.focusdown.app.domain.engine.PomodoroPlan
+import dev.focusdown.app.domain.engine.PomodoroStage
+import dev.focusdown.app.domain.engine.PomodoroState
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
@@ -100,6 +104,23 @@ class FocusForegroundService : LifecycleService() {
      * pending (not saved) until a category is picked, so the usual result dialog is skipped.
      */
     val categoryRequired: StateFlow<Boolean> = mutableCategoryRequired.asStateFlow()
+    /** Runs a Pomodoro's rounds and breaks on top of [engine]; its state is `null` outside one. */
+    val pomodoro: PomodoroController by lazy {
+        PomodoroController(
+            scope = lifecycleScope,
+            phases = engine.phase,
+            startRound = startRound@{ waitForFlip ->
+                val config = pomodoroConfig ?: return@startRound
+                val category = activeCategory ?: return@startRound
+                startEngine(config.copy(waitForFlip = waitForFlip), category, fresh = false)
+            },
+            stopEngine = { engine.giveUp() },
+            onBreakOver = ::alertBreakOver,
+        )
+    }
+    /** The settings each round of the running Pomodoro starts with. */
+    private var pomodoroConfig: SessionConfig? = null
+
     private var lockScreenEnabled = false
 
     private val mutableMilestones = MutableStateFlow<List<Milestone>>(emptyList())
@@ -122,6 +143,9 @@ class FocusForegroundService : LifecycleService() {
         createNotificationChannel()
         lifecycleScope.launch {
             engine.phase.collect { phase -> onPhaseChanged(phase) }
+        }
+        lifecycleScope.launch {
+            pomodoro.state.collect { state -> if (state?.stage == PomodoroStage.BREAK) showBreak(state) }
         }
         lifecycleScope.launch {
             settingsRepository.settings.collect { lockScreenEnabled = it.lockScreenEnabled }
@@ -237,13 +261,44 @@ class FocusForegroundService : LifecycleService() {
     /** Starts a session. The caller is expected to have already started this service in
      * the foreground — see `HomeViewModel` — so the run survives the Activity going away. */
     fun start(config: SessionConfig, category: SessionCategory) {
+        if (pomodoro.state.value != null) pomodoro.end()
+        pomodoroConfig = null
+        startEngine(config, category, fresh = true)
+    }
+
+    /**
+     * Starts a Pomodoro: [plan]'s rounds, each a session with [config]'s options (its length
+     * is the plan's focus time). The caller starts the service in the foreground first, as for [start].
+     */
+    fun startPomodoro(plan: PomodoroPlan, config: SessionConfig, category: SessionCategory) {
+        pomodoroConfig = config.copy(targetSeconds = plan.focusMinutes * 60L, overtimeEnabled = false)
+        activeCategory = category
+        mutableGoalReached.value = false
+        mutableMilestones.value = emptyList()
+        pomodoro.start(plan)
+    }
+
+    /** One session: [fresh] for a new one; a Pomodoro's later rounds keep what the earlier ones reached. */
+    private fun startEngine(config: SessionConfig, category: SessionCategory, fresh: Boolean) {
         activeConfig = config
         activeCategory = category
         mutableCategoryRequired.value = config.categoryRequired
-        mutableGoalReached.value = false
-        mutableMilestones.value = emptyList()
+        if (fresh) {
+            mutableGoalReached.value = false
+            mutableMilestones.value = emptyList()
+        }
         alertedForTarget = false
         engine.start(config, category)
+    }
+
+    fun skipBreak() = pomodoro.skipBreak()
+
+    fun retryRound() = pomodoro.retryRound()
+
+    /** Stops the Pomodoro; its finished rounds stay saved. */
+    fun endPomodoro() {
+        pomodoroConfig = null
+        pomodoro.end()
     }
 
     fun giveUp() = engine.giveUp()
@@ -263,6 +318,7 @@ class FocusForegroundService : LifecycleService() {
                 if (dndForSession) dndController.restore()
                 activeConfig = null
                 mutableCategoryRequired.value = false
+                pomodoroConfig = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -275,7 +331,10 @@ class FocusForegroundService : LifecycleService() {
 
             is TimerPhase.Completed -> {
                 if (dndForSession) dndController.restore()
-                stopForeground(STOP_FOREGROUND_REMOVE)
+                // A Pomodoro round with a break to follow stays in the foreground for the
+                // break: the app is likely in the background then, where it couldn't return.
+                val breakFollows = pomodoro.state.value?.let { it.round < it.plan.rounds } == true
+                if (!breakFollows) stopForeground(STOP_FOREGROUND_REMOVE)
                 val target = activeConfig?.targetSeconds
                 if (target != null && phase.result.focusedSeconds >= target) alertTargetReached()
                 // The onboarding test drive is never saved (or backed up).
@@ -355,7 +414,9 @@ class FocusForegroundService : LifecycleService() {
         val before = MilestoneCalculator.calculate(history, goals, today, zone)
         val thisOne = SessionRecord(0, result.startedAtEpochMillis, result.focusedSeconds, result.pickupCount, null, null)
         val after = MilestoneCalculator.calculate(history + thisOne, goals, today, zone)
-        mutableMilestones.value = MilestoneCalculator.newlyReached(before, after)
+        // A Pomodoro's rounds add up, for the summary at the end.
+        val reached = MilestoneCalculator.newlyReached(before, after)
+        mutableMilestones.value = if (pomodoro.state.value != null) mutableMilestones.value + reached else reached
     }
 
     private fun notifyGoalReached(goalSeconds: Long) {
@@ -399,6 +460,26 @@ class FocusForegroundService : LifecycleService() {
         }
     }
 
+    /** A Pomodoro break ran out: the next round is waiting for the flip. */
+    private fun alertBreakOver() {
+        lifecycleScope.launch {
+            val settings = settingsRepository.settings.first()
+            if (settings.vibrate) vibrate()
+            if (settings.playSound) playTone(settings.alarmToneUri)
+        }
+    }
+
+    /** The notification during a Pomodoro break, kept up to date each second. */
+    private fun showBreak(state: PomodoroState) {
+        val title = getString(if (state.longBreak) R.string.pomodoro_long_break else R.string.pomodoro_short_break)
+        val left = state.breakSecondsLeft
+        val text = getString(R.string.pomodoro_break_left, "%d:%02d".format(left / 60, left % 60), state.round + 1, state.plan.rounds)
+        val notification = baseNotification(title, text)
+            .setProgress(state.breakSeconds, state.breakSeconds - left, false)
+            .build()
+        startForeground(NOTIFICATION_ID, notification)
+    }
+
     private fun vibrate() {
         val vibrator: Vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             getSystemService(VibratorManager::class.java).defaultVibrator
@@ -431,7 +512,15 @@ class FocusForegroundService : LifecycleService() {
     // ---- Notification ----------------------------------------------------------------
 
     private fun buildNotification(phase: TimerPhase): Notification {
-        val (title, text) = notificationContent(phase)
+        val (sessionTitle, text) = notificationContent(phase)
+        // In a Pomodoro, which round it is comes first.
+        val title = pomodoro.state.value?.let { getString(R.string.pomodoro_round_title, it.round, it.plan.rounds, sessionTitle) } ?: sessionTitle
+        val builder = baseNotification(title, text)
+        progressOf(phase)?.let { builder.setProgress(100, it, false) }
+        return builder.build()
+    }
+
+    private fun baseNotification(title: String, text: String): NotificationCompat.Builder {
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
@@ -448,9 +537,7 @@ class FocusForegroundService : LifecycleService() {
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-
-        progressOf(phase)?.let { builder.setProgress(100, it, false) }
-        return builder.build()
+        return builder
     }
 
     private fun progressOf(phase: TimerPhase): Int? {
@@ -467,7 +554,8 @@ class FocusForegroundService : LifecycleService() {
     private fun notificationContent(phase: TimerPhase): Pair<String, String> = when (phase) {
         is TimerPhase.WaitingToStart ->
             getString(if (phase.isResuming) R.string.notification_resuming else R.string.notification_get_ready) to
-                if (phase.untimed) getString(R.string.notification_flip_for_test) else getString(R.string.notification_flip_within, phase.secondsLeft)
+                if (phase.untimed && pomodoro.state.value != null) getString(R.string.pomodoro_flip_to_start)
+                else if (phase.untimed) getString(R.string.notification_flip_for_test) else getString(R.string.notification_flip_within, phase.secondsLeft)
         is TimerPhase.Running -> when {
             !phase.isFaceDown -> getString(R.string.notification_focusing_lifted) to formatStopwatch(phase.elapsedSeconds)
             phase.targetSeconds != null && phase.elapsedSeconds >= phase.targetSeconds ->

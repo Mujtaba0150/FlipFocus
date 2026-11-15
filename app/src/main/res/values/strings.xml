@@ -579,4 +579,54 @@
     <string name="widget_timer_options">Session options</string>
     <string name="widget_timer_custom_hint">Pick a preset or type any amount</string>
     <string name="pick_category_to_save">Pick a category to save this session</string>
+    <!-- Pomodoro -->
+    <string name="pomodoro">Pomodoro</string>
+    <string name="mode_timer">Timer</string>
+    <string name="pomodoro_start_tooltip">Start the first round. Each round is saved as its own session</string>
+    <plurals name="pomodoro_rounds">
+        <item quantity="one">%d round</item>
+        <item quantity="other">%d rounds</item>
+    </plurals>
+    <plurals name="pomodoro_rounds_label">
+        <item quantity="one">Round</item>
+        <item quantity="other">Rounds</item>
+    </plurals>
+    <string name="pomodoro_round_of">Round %1$d of %2$d</string>
+    <string name="pomodoro_round_title">Round %1$d of %2$d · %3$s</string>
+    <string name="pomodoro_flip_to_start">Flip your phone face down to start the round</string>
+    <string name="pomodoro_short_break">Short break</string>
+    <string name="pomodoro_long_break">Long break</string>
+    <string name="pomodoro_break_detail">Use your phone if you like. When the break is over, flip it to start the next round.</string>
+    <string name="pomodoro_break_left">%1$s left · round %2$d of %3$d next</string>
+    <string name="pomodoro_skip_break">Skip break</string>
+    <string name="pomodoro_skip_break_tooltip">Start the next round now</string>
+    <string name="pomodoro_end">End Pomodoro</string>
+    <string name="pomodoro_end_tooltip">Stop here. The rounds you finished stay saved</string>
+    <string name="pomodoro_round_failed">Round failed</string>
+    <string name="pomodoro_round_failed_body">You didn\'t put your phone back down in time, so this round wasn\'t logged. The rounds before it are saved.</string>
+    <string name="pomodoro_retry_round">Retry round</string>
+    <string name="pomodoro_done">Pomodoro complete</string>
+    <string name="pomodoro_settings_subtitle">Focus rounds with breaks between</string>
+    <string name="pomodoro_settings_hint">Shown on the Timer screen once Pomodoro is switched on. Each round is saved as its own session.</string>
+    <string name="pomodoro_rounds_title">Rounds</string>
+    <plurals name="minutes_count">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d mins</item>
+    </plurals>
+    <string name="number_range">%1$d to %2$d</string>
+    <string name="pomodoro_add_preset">Add preset</string>
+    <string name="pomodoro_edit_preset">Edit preset</string>
+    <string name="pomodoro_focus_minutes">Focus (minutes)</string>
+    <string name="pomodoro_short_break_minutes">Short break (minutes)</string>
+    <string name="pomodoro_long_break_minutes">Long break (minutes)</string>
+    <string name="pomodoro_long_every_rounds">Long break every (rounds)</string>
+    <string name="pomodoro_lengths">%1$d min focus, %2$d min breaks</string>
+    <string name="pomodoro_details">%1$s · %2$s</string>
+    <string name="pomodoro_details_long">%1$s · %2$s · %3$d min long break every %4$d</string>
+    <string name="pomodoro_presets">Pomodoro presets</string>
+    <string name="pomodoro_segment_focus">%1$d min focus</string>
+    <string name="pomodoro_segment_break">%1$d min break</string>
+    <string name="pomodoro_segment_long_break">%1$d min long break</string>
+    <string name="pomodoro_custom">Custom Pomodoro</string>
+    <string name="pomodoro_change_preset">Change preset</string>
 </resources>

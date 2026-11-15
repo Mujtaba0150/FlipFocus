@@ -1,5 +1,15 @@
 package dev.focusdown.app.ui.settings
 
+import dev.focusdown.app.ui.components.pomodoroDetails
+import dev.focusdown.app.ui.components.pomodoroLengths
+import dev.focusdown.app.ui.components.PomodoroTimeline
+import dev.focusdown.app.ui.components.PomodoroPresetDialog
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.res.pluralStringResource
+import dev.focusdown.app.data.settings.AppSettings
+import dev.focusdown.app.domain.engine.PomodoroPlan
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,6 +74,57 @@ import dev.focusdown.app.ui.stats.categoryColor
 import androidx.compose.ui.res.stringResource
 import dev.focusdown.app.R
 import dev.focusdown.app.ui.components.displayLabel
+
+// ---- Pomodoro presets ------------------------------------------------------------------
+
+/** Add / edit / remove the Pomodoro presets shown on the Timer screen. */
+@Composable
+internal fun PomodoroPresetsPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val presets = settings.pomodoroPresets
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Int?>(null) }
+    val save = { change: (List<PomodoroPlan>) -> List<PomodoroPlan>, current: (PomodoroPlan) -> PomodoroPlan ->
+        viewModel.update { it.copy(pomodoroPresets = change(it.pomodoroPresets), pomodoro = current(it.pomodoro)) }
+    }
+
+    Column {
+        SubPageHeader(stringResource(R.string.pomodoro), subtitle = null, onBack = onBack)
+
+        SectionLabel(stringResource(R.string.presets))
+        SettingsGroup {
+            presets.forEachIndexed { index, plan ->
+                ManageRow(
+                    leading = { Icon(Icons.Filled.Timer, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                    title = pomodoroLengths(plan),
+                    subtitle = pomodoroDetails(plan),
+                    below = { PomodoroTimeline(plan, labels = false, barHeight = 6.dp) },
+                    onEdit = { editing = index },
+                    onDelete = { save({ it.filterIndexed { i, _ -> i != index } }, { it }) },
+                    canDelete = presets.size > 1,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        AddButton(stringResource(R.string.pomodoro_add_preset)) { adding = true }
+        Hint(stringResource(R.string.pomodoro_settings_hint))
+    }
+
+    if (adding) {
+        PomodoroPresetDialog(title = stringResource(R.string.pomodoro_add_preset), initial = presets.last(), confirmLabel = stringResource(R.string.add), onDismiss = { adding = false }) { plan ->
+            save({ it + plan }, { it })
+            adding = false
+        }
+    }
+    editing?.let { index ->
+        val old = presets.getOrNull(index) ?: return@let
+        PomodoroPresetDialog(title = stringResource(R.string.pomodoro_edit_preset), initial = old, confirmLabel = stringResource(R.string.save), onDismiss = { editing = null }) { plan ->
+            // The Timer screen follows an edit to the preset it has picked.
+            save({ list -> list.toMutableList().also { it[index] = plan } }, { current -> if (current == old) plan else current })
+            editing = null
+        }
+    }
+}
 
 // ---- Durations --------------------------------------------------------------------------
 
@@ -342,6 +403,9 @@ private fun ManageRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     canDelete: Boolean,
+    subtitle: String? = null,
+    /** Under the title and subtitle, e.g. a Pomodoro's timeline. */
+    below: (@Composable () -> Unit)? = null,
     /** When set, shows a drag handle that this modifier makes draggable. */
     dragHandle: Modifier? = null,
 ) {
@@ -361,7 +425,16 @@ private fun ManageRow(
             }
             Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) { leading() }
             Spacer(modifier = Modifier.width(20.dp))
-            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                if (subtitle != null) {
+                    Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (below != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    below()
+                }
+            }
             IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit_item_description, title)) }
             IconButton(onClick = onDelete, enabled = canDelete) {
                 Icon(

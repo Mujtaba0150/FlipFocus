@@ -28,6 +28,11 @@ data class SessionConfig(
      * isn't saved straight away — it waits (see PendingSessionStore) until one is picked.
      */
     val categoryRequired: Boolean = false,
+    /**
+     * Wait for the flip for as long as it takes, with no countdown: a Pomodoro round after a
+     * break, when the phone probably isn't in hand.
+     */
+    val waitForFlip: Boolean = false,
 )
 
 /**

@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import dev.focusdown.app.domain.engine.PomodoroPlan
 import dev.focusdown.app.domain.stats.DailyGoals
 import dev.focusdown.app.widget.WidgetUpdates
 
@@ -57,6 +58,15 @@ class SettingsRepository(context: Context) {
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
             automationEnabled = this[Keys.AUTOMATION] ?: defaults.automationEnabled,
+            pomodoroMode = this[Keys.POMODORO_MODE] ?: defaults.pomodoroMode,
+            pomodoroPresets = this[Keys.POMODORO_PRESETS]?.let(::decodePlans)?.takeIf { it.isNotEmpty() } ?: defaults.pomodoroPresets,
+            pomodoro = PomodoroPlan(
+                focusMinutes = (this[Keys.POMODORO_FOCUS] ?: defaults.pomodoro.focusMinutes).coerceIn(1, 999),
+                shortBreakMinutes = (this[Keys.POMODORO_SHORT] ?: defaults.pomodoro.shortBreakMinutes).coerceIn(1, 999),
+                longBreakMinutes = (this[Keys.POMODORO_LONG] ?: defaults.pomodoro.longBreakMinutes).coerceIn(1, 999),
+                longBreakEvery = (this[Keys.POMODORO_LONG_EVERY] ?: defaults.pomodoro.longBreakEvery).coerceIn(1, PomodoroPlan.MAX_ROUNDS),
+                rounds = (this[Keys.POMODORO_ROUNDS] ?: defaults.pomodoro.rounds).coerceIn(1, PomodoroPlan.MAX_ROUNDS),
+            ),
             reminders = ReminderKind.entries.associateWith { kind ->
                 val default = Reminder.default(kind)
                 Reminder(
@@ -113,6 +123,13 @@ class SettingsRepository(context: Context) {
         this[Keys.NO_PAUSE] = s.noPauseEnabled
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
         this[Keys.AUTOMATION] = s.automationEnabled
+        this[Keys.POMODORO_MODE] = s.pomodoroMode
+        this[Keys.POMODORO_FOCUS] = s.pomodoro.focusMinutes
+        this[Keys.POMODORO_SHORT] = s.pomodoro.shortBreakMinutes
+        this[Keys.POMODORO_LONG] = s.pomodoro.longBreakMinutes
+        this[Keys.POMODORO_LONG_EVERY] = s.pomodoro.longBreakEvery
+        this[Keys.POMODORO_ROUNDS] = s.pomodoro.rounds
+        this[Keys.POMODORO_PRESETS] = encodePlans(s.pomodoroPresets)
         s.reminders.forEach { (kind, reminder) ->
             this[Keys.reminderEnabled(kind)] = reminder.enabled
             this[Keys.reminderMinute(kind)] = reminder.minuteOfDay
@@ -164,6 +181,14 @@ class SettingsRepository(context: Context) {
         val DND = booleanPreferencesKey("dnd_enabled")
         val OVERTIME = booleanPreferencesKey("overtime_enabled")
         val NO_PAUSE = booleanPreferencesKey("no_pause_enabled")
+        val POMODORO_MODE = booleanPreferencesKey("pomodoro_mode")
+        val POMODORO_FOCUS = intPreferencesKey("pomodoro_focus_minutes")
+        val POMODORO_SHORT = intPreferencesKey("pomodoro_short_break_minutes")
+        val POMODORO_LONG = intPreferencesKey("pomodoro_long_break_minutes")
+        val POMODORO_LONG_EVERY = intPreferencesKey("pomodoro_long_break_every")
+        val POMODORO_ROUNDS = intPreferencesKey("pomodoro_rounds")
+        /** "focus,short,long,every,rounds" per preset, separated by ";". */
+        val POMODORO_PRESETS = stringPreferencesKey("pomodoro_presets")
         val LOCK_SCREEN = booleanPreferencesKey("lock_screen_view")
         /** Seven comma-separated minute counts, Monday first. */
         val DAILY_GOALS = stringPreferencesKey("daily_goals")
@@ -198,4 +223,20 @@ class SettingsRepository(context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val TOURS_SEEN = stringSetPreferencesKey("tours_seen")
     }
+}
+
+private fun encodePlans(plans: List<PomodoroPlan>): String =
+    plans.joinToString(";") { "${it.focusMinutes},${it.shortBreakMinutes},${it.longBreakMinutes},${it.longBreakEvery},${it.rounds}" }
+
+/** Unreadable entries are skipped. */
+private fun decodePlans(text: String): List<PomodoroPlan> = text.split(";").mapNotNull { entry ->
+    val n = entry.split(",").map { it.toIntOrNull() ?: return@mapNotNull null }
+    if (n.size != 5) return@mapNotNull null
+    PomodoroPlan(
+        focusMinutes = n[0].coerceIn(1, 999),
+        shortBreakMinutes = n[1].coerceIn(1, 999),
+        longBreakMinutes = n[2].coerceIn(1, 999),
+        longBreakEvery = n[3].coerceIn(1, PomodoroPlan.MAX_ROUNDS),
+        rounds = n[4].coerceIn(1, PomodoroPlan.MAX_ROUNDS),
+    )
 }

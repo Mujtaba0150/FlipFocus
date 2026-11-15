@@ -1,5 +1,6 @@
 package dev.focusdown.app.data.settings
 
+import dev.focusdown.app.domain.engine.PomodoroPlan
 import dev.focusdown.app.domain.stats.DailyGoals
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
@@ -116,6 +117,12 @@ data class AppSettings(
     val automationEnabled: Boolean = true,
     /** Daily focus goals in minutes, Monday..Sunday; 0 = no goal that day. */
     val dailyGoals: DailyGoals = DailyGoals.NONE,
+    /** The Timer screen is set to Pomodoro rather than a single session. */
+    val pomodoroMode: Boolean = false,
+    /** The Pomodoro the Timer screen starts: a preset as picked, rounds as last set. */
+    val pomodoro: PomodoroPlan = PomodoroPlan(),
+    /** Offered on the Timer screen; added and edited in Settings → Pomodoro. */
+    val pomodoroPresets: List<PomodoroPlan> = PomodoroPlan.DEFAULT_PRESETS,
 
     // Appearance
     val themeMode: ThemeMode = ThemeMode.SYSTEM,

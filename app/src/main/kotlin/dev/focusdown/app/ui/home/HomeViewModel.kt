@@ -30,6 +30,8 @@ import dev.focusdown.app.data.goals.GoalHistory
 import dev.focusdown.app.domain.model.SessionConfig
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.service.FocusForegroundService
+import dev.focusdown.app.domain.engine.PomodoroState
+import dev.focusdown.app.domain.engine.PomodoroPlan
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -153,6 +155,64 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Milestones the session that just finished reached, for the result dialog. */
     @OptIn(ExperimentalCoroutinesApi::class)
+    /** The running Pomodoro, `null` outside one. */
+    val pomodoro: StateFlow<PomodoroState?> = connectedBinder
+        .flatMapLatest { it?.service?.pomodoro?.state ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** The Timer screen is set to Pomodoro. */
+    val pomodoroMode: StateFlow<Boolean> = settingsFlag { it.pomodoroMode }
+
+    val pomodoroPlan: StateFlow<PomodoroPlan> = settingsRepository.settings
+        .map { it.pomodoro }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PomodoroPlan())
+
+    val pomodoroPresets: StateFlow<List<PomodoroPlan>> = settingsRepository.settings
+        .map { it.pomodoroPresets }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PomodoroPlan.DEFAULT_PRESETS)
+
+    /** A new preset from the presets sheet, which becomes the picked one. */
+    fun addPomodoroPreset(plan: PomodoroPlan) {
+        viewModelScope.launch { settingsRepository.update { it.copy(pomodoroPresets = it.pomodoroPresets + plan, pomodoro = plan) } }
+    }
+
+    fun setPomodoroMode(on: Boolean) {
+        viewModelScope.launch { settingsRepository.update { it.copy(pomodoroMode = on) } }
+    }
+
+    fun updatePomodoroPlan(change: (PomodoroPlan) -> PomodoroPlan) {
+        viewModelScope.launch { settingsRepository.update { it.copy(pomodoro = change(it.pomodoro)) } }
+    }
+
+    /** Starts a Pomodoro with the saved plan and the Timer screen's options. */
+    fun startPomodoro() {
+        val context = getApplication<Application>()
+        ContextCompat.startForegroundService(context, serviceIntent(context))
+        val plan = pomodoroPlan.value
+        val config = SessionConfig(
+            targetSeconds = plan.focusMinutes * SECONDS_PER_MINUTE,
+            overtimeEnabled = false,
+            dndEnabled = dndEnabled.value,
+            noPauseEnabled = noPauseEnabled.value,
+        )
+        val category = selectedCategory.value
+        viewModelScope.launch {
+            connectedBinder.filterNotNull().first().service.startPomodoro(plan, config, category)
+        }
+    }
+
+    fun skipBreak() {
+        serviceBinder?.service?.skipBreak()
+    }
+
+    fun retryRound() {
+        serviceBinder?.service?.retryRound()
+    }
+
+    fun endPomodoro() {
+        serviceBinder?.service?.endPomodoro()
+    }
+
     val milestonesReached: StateFlow<List<Milestone>> = connectedBinder
         .flatMapLatest { it?.service?.milestonesReached ?: flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

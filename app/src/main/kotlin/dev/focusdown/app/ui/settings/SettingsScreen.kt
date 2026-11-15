@@ -1,5 +1,7 @@
 package dev.focusdown.app.ui.settings
 
+import dev.focusdown.app.domain.engine.PomodoroPlan
+import androidx.compose.material.icons.filled.Repeat
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
@@ -186,6 +188,7 @@ private enum class SettingsPage(val parent: SettingsPage? = null) {
     TIMER(MAIN),
     TILE(MAIN),
     GOALS(MAIN),
+    POMODORO(MAIN),
     MILESTONES(MAIN),
     REMINDERS(MAIN),
     DURATIONS(MAIN),
@@ -239,6 +242,7 @@ fun SettingsRoute(
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
                 SettingsPage.TILE -> TilePage(current, viewModel, back)
                 SettingsPage.GOALS -> DailyGoalPage(current, viewModel, back)
+                SettingsPage.POMODORO -> PomodoroPresetsPage(current, viewModel, back)
                 SettingsPage.MILESTONES -> MilestonesPage(viewModel, back)
                 SettingsPage.REMINDERS -> RemindersPage(current, viewModel, back)
                 SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
@@ -280,6 +284,7 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
         SectionLabel(stringResource(R.string.preferences))
         SettingsGroup {
             SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
+            SettingsRow(Icons.Filled.Repeat, stringResource(R.string.pomodoro), stringResource(R.string.pomodoro_settings_subtitle), onClick = { onNavigate(SettingsPage.POMODORO) })
             SettingsRow(Icons.Filled.Flag, stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onClick = { onNavigate(SettingsPage.GOALS) })
             SettingsRow(Icons.Filled.Notifications, stringResource(R.string.reminders), stringResource(R.string.reminders_subtitle), onClick = { onNavigate(SettingsPage.REMINDERS) })
             SettingsRow(Icons.Filled.EmojiEvents, stringResource(R.string.milestones), stringResource(R.string.milestones_subtitle), onClick = { onNavigate(SettingsPage.MILESTONES) })

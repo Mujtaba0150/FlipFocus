@@ -289,4 +289,18 @@ class FocusTimerEngineTest {
 
         assertEquals(TimerPhase.Idle, engine.phase.value)
     }
+
+    @Test
+    fun `waitForFlip waits with no countdown, then runs`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_UP)
+        val engine = newEngine(orientation, startupGracePeriodSeconds = 3)
+
+        engine.start(SessionConfig(targetSeconds = 60, overtimeEnabled = false, dndEnabled = false, waitForFlip = true), testCategory)
+        advanceTimeBy(30_000) // far past the startup countdown
+
+        assertEquals(TimerPhase.WaitingToStart(0, untimed = true), engine.phase.value)
+        orientation.value = OrientationState.FACE_DOWN
+        advanceTimeBy(2_500)
+        assertEquals(TimerPhase.Running(2, 60, canFail = true), engine.phase.value)
+    }
 }

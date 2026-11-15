@@ -156,12 +156,16 @@ fun HomeRoute(
     val pomodoroMode by viewModel.pomodoroMode.collectAsState()
     val pomodoroPlan by viewModel.pomodoroPlan.collectAsState()
     val pomodoroPresets by viewModel.pomodoroPresets.collectAsState()
+    val settingsLoaded by viewModel.settingsLoaded.collectAsState()
 
     // Each time the app comes back, a widget session still waiting for its category is asked about again.
     LifecycleStartEffect(Unit) {
         viewModel.showPendingAgain()
         onStopOrDispose { }
     }
+    // Until this screen's settings have loaded, its switches would show their defaults
+    // (Timer rather than Pomodoro, overtime off…) and then jump; it's only a moment.
+    if (!settingsLoaded) return
 
     HomeScreen(
         modifier = modifier,

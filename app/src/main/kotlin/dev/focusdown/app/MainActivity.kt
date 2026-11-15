@@ -77,15 +77,18 @@ import dev.focusdown.app.widget.WidgetLaunch
 // AppCompatDelegate are applied by recreating the activity on Android 12 and below.
 class MainActivity : AppCompatActivity() {
 
-    /** Set once the stored settings have loaded; the launch screen stays up until then. */
+    /**
+     * Set once the first screen can show its real state: the stored settings have loaded, and
+     * so has the Timer screen's copy of them. The launch screen stays up until then.
+     */
     @Volatile
-    private var settingsLoaded = false
+    private var contentReady = false
 
     /** What a tapped home-screen widget asked for, until the app has acted on it. */
     private val widgetLaunch = MutableStateFlow<WidgetLaunch?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen().setKeepOnScreenCondition { !settingsLoaded }
+        installSplashScreen().setKeepOnScreenCondition { !contentReady }
         super.onCreate(savedInstanceState)
         // Only a fresh launch: a recreated activity (rotation, language) mustn't act on it again.
         if (savedInstanceState == null) handleWidgetIntent(intent)
@@ -99,7 +102,6 @@ class MainActivity : AppCompatActivity() {
             val settings by settingsRepository.settings.collectAsState(initial = null)
             // Wait for the stored settings (a few ms) rather than flashing the default theme.
             settings?.let { loaded ->
-                SideEffect { settingsLoaded = true }
                 LaunchedEffect(loaded.themeMode) { tellSystemThemeMode(loaded.themeMode) }
                 FaceDownOssTheme(settings = loaded) {
                     if (loaded.onboardingCompleted) {
@@ -110,10 +112,15 @@ class MainActivity : AppCompatActivity() {
                         }
                         LaunchedEffect(loaded.toursSeen) { spotlight.seen = loaded.toursSeen }
                         val launch by widgetLaunch.collectAsState()
-                        SpotlightHost(spotlight) { AppScaffold(launch, onLaunchHandled = { widgetLaunch.value = null }) }
+                        SpotlightHost(spotlight) {
+                            AppScaffold(launch, onLaunchHandled = { widgetLaunch.value = null }, onReady = { contentReady = true })
+                        }
                     } else {
                         // Widgets do nothing until the intro is done.
-                        SideEffect { widgetLaunch.value = null }
+                        SideEffect {
+                            widgetLaunch.value = null
+                            contentReady = true
+                        }
                         // The intro also asks for notification permission, with an explanation,
                         // instead of the app prompting the moment it opens.
                         OnboardingRoute(
@@ -162,12 +169,15 @@ private enum class AppTab(@StringRes val label: Int, val selectedIcon: ImageVect
 }
 
 @Composable
-private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit) {
+private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit, onReady: () -> Unit) {
     var selectedTab by rememberSaveable { mutableStateOf(AppTab.TIMER) }
     /** Bumped when the Grid widget asks for Stats at the grid. */
     var gridRequest by remember { mutableStateOf(0) }
     val homeViewModel: HomeViewModel = viewModel()
     val phase by homeViewModel.phase.collectAsState()
+    // The launch screen waits for the Timer screen's settings, so it doesn't open blank.
+    val homeReady by homeViewModel.settingsLoaded.collectAsState()
+    if (homeReady) SideEffect { onReady() }
 
     // A tapped widget: Stats opens the Stats tab; the Timer widget starts its session.
     LaunchedEffect(widgetLaunch) {

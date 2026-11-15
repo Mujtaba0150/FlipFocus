@@ -122,6 +122,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = null,
     )
 
+    /** The settings below have their stored values, not just their defaults. */
+    val settingsLoaded: StateFlow<Boolean> = settings.map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val overtimeEnabled: StateFlow<Boolean> = settingsFlag { it.overtimeEnabled }
     val dndEnabled: StateFlow<Boolean> = settingsFlag { it.dndEnabled }
     val noPauseEnabled: StateFlow<Boolean> = settingsFlag { it.noPauseEnabled }

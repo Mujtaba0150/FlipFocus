@@ -53,7 +53,7 @@
 
     <!-- Timer: setup -->
     <string name="overtime">Overtime</string>
-    <string name="overtime_tooltip">Once the timer ends, keep counting until you pick your phone back up to finish</string>
+    <string name="overtime_tooltip">Once the countdown ends, keep counting until you pick your phone back up to finish</string>
     <string name="dnd_toggle_description">Do Not Disturb while focused</string>
     <string name="dnd_tooltip">Silence notifications automatically while your phone is face down</string>
     <string name="pause_toggle_tooltip">Pause on pickup — turn off for No pause mode, where the timer keeps running when you lift your phone</string>
@@ -61,9 +61,9 @@
     <string name="no_pause_toggle_on_description">No pause mode on</string>
     <string name="start">Start</string>
     <string name="start_tooltip">Begin the session with the selected duration and settings</string>
-    <string name="freehand_tooltip">No timer — starts immediately and runs until you pick your phone back up</string>
+    <string name="freehand_tooltip">No countdown — starts immediately and runs until you pick your phone back up</string>
     <string name="freehand_description">Start freehand</string>
-    <string name="set_duration">Set duration</string>
+    <string name="set_duration">Set Countdown Duration</string>
     <string name="set">Set</string>
     <string name="set_custom_duration_action">Set a custom duration</string>
     <string name="enter_minutes_hint">Enter how many minutes to focus for</string>
@@ -317,7 +317,7 @@
     <string name="preset_minutes">%1$d min</string>
     <string name="add_duration">Add duration</string>
     <string name="edit_duration">Edit duration</string>
-    <string name="durations_hint">For a one-off time, tap the number in the middle of the Timer ring — it won\'t be saved here.</string>
+    <string name="durations_hint">For a one-off time, tap the number in the middle of the Countdown ring — it won\'t be saved here.</string>
     <string name="duplicate_preset">You already have a %1$d min preset</string>
     <string name="categories_subtitle">What a session counts as</string>
     <string name="add_category">Add category</string>
@@ -566,7 +566,7 @@
     <string name="tile_settings_hint">Tap the tile to start this session. Long-press it to pick a different one first.</string>
     <!-- Today widget with a goal: "Today · of 2h". -->
     <string name="widget_today_of_goal">Today · of %1$s</string>
-    <string name="widget_timer_name">Focus timer</string>
+    <string name="widget_timer_name">Focus countdown</string>
     <string name="widget_timer_description">Starts a focus session of a set length with one tap</string>
     <string name="widget_grid_name">Consistency grid</string>
     <string name="widget_grid_description">Which days you focused, in your Stats grid layout</string>
@@ -581,7 +581,7 @@
     <string name="pick_category_to_save">Pick a category to save this session</string>
     <!-- Pomodoro -->
     <string name="pomodoro">Pomodoro</string>
-    <string name="mode_timer">Timer</string>
+    <string name="mode_timer">Countdown</string>
     <string name="pomodoro_start_tooltip">Start the first round. Each round is saved as its own session</string>
     <plurals name="pomodoro_rounds">
         <item quantity="one">%d round</item>
@@ -627,6 +627,6 @@
     <string name="pomodoro_segment_focus">%1$d min focus</string>
     <string name="pomodoro_segment_break">%1$d min break</string>
     <string name="pomodoro_segment_long_break">%1$d min long break</string>
-    <string name="pomodoro_custom">Custom Pomodoro</string>
+    <string name="pomodoro_custom">Set Pomodoro Duration</string>
     <string name="pomodoro_change_preset">Change preset</string>
 </resources>

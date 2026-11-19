@@ -71,7 +71,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Set up (or, from a long-press on Android 12+, change) a Timer widget: its minutes — a
- * preset or any amount — and its own overtime, Do Not Disturb and no-pause choices.
+ * preset or any amount — its category (or ask each time), and its own overtime, Do Not
+ * Disturb and no-pause choices.
  */
 class TimerWidgetConfigActivity : AppCompatActivity() {
 
@@ -96,6 +97,7 @@ class TimerWidgetConfigActivity : AppCompatActivity() {
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = null)
             val presets by repository.presetMinutes.collectAsState(initial = emptyList())
+            val categories by repository.categories.collectAsState(initial = emptyList())
             val loaded = settings ?: return@setContent
             // The widget's current setup when changing it; the app's own switches for a new one.
             val initial by androidx.compose.runtime.produceState<TimerWidgetConfig?>(null) {
@@ -110,6 +112,7 @@ class TimerWidgetConfigActivity : AppCompatActivity() {
                         ConfigScreen(
                             initial = start,
                             presets = presets,
+                            categories = categories,
                             hasDndAccess = dnd::hasAccess,
                             onOpenDndSettings = { startActivity(dnd.accessSettingsIntent()) },
                             onCancel = { finish() },
@@ -139,6 +142,7 @@ class TimerWidgetConfigActivity : AppCompatActivity() {
 private fun ConfigScreen(
     initial: TimerWidgetConfig,
     presets: List<Int>,
+    categories: List<dev.focusdown.app.domain.model.SessionCategory>,
     hasDndAccess: () -> Boolean,
     onOpenDndSettings: () -> Unit,
     onCancel: () -> Unit,
@@ -148,6 +152,7 @@ private fun ConfigScreen(
     var overtime by remember { mutableStateOf(initial.overtime) }
     var dnd by remember { mutableStateOf(initial.dnd) }
     var noPause by remember { mutableStateOf(initial.noPause) }
+    var categoryId by remember(categories) { mutableStateOf(categories.widgetSelection(initial.categoryId)) }
     var showDndAccess by remember { mutableStateOf(false) }
     val minutes = minutesText.toIntOrNull()?.takeIf { it > 0 }
 
@@ -195,6 +200,9 @@ private fun ConfigScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        SectionLabel(stringResource(R.string.category))
+        WidgetCategoryRow(categories, categoryId) { categoryId = it }
+
         SectionLabel(stringResource(R.string.widget_timer_options))
         SettingsGroup {
             SwitchRow(Icons.Filled.MoreTime, stringResource(R.string.overtime), stringResource(R.string.overtime_subtitle), overtime) { overtime = it }
@@ -210,7 +218,7 @@ private fun ConfigScreen(
                 Text(stringResource(R.string.cancel))
             }
             Button(
-                onClick = { minutes?.let { onSave(TimerWidgetConfig(it, overtime, dnd, noPause)) } },
+                onClick = { minutes?.let { onSave(TimerWidgetConfig(it, overtime, dnd, noPause, categoryId)) } },
                 enabled = minutes != null,
                 modifier = Modifier.weight(1f).height(56.dp),
             ) {

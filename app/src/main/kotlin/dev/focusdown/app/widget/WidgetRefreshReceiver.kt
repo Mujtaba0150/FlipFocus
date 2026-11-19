@@ -28,6 +28,7 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
                     runCatching { StreakWidget().updateAll(appContext) }
                     runCatching { GridWidget().updateAll(appContext) }
                     runCatching { TimerWidget().updateAll(appContext) }
+                    runCatching { PomodoroWidget().updateAll(appContext) }
                 }
             } finally {
                 pending.finish()

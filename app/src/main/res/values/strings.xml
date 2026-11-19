@@ -575,10 +575,15 @@
         <item quantity="one">day</item>
         <item quantity="other">days</item>
     </plurals>
+    <string name="widget_pomodoro_name">Pomodoro</string>
+    <string name="widget_pomodoro_description">Starts a Pomodoro with one tap, every round saved under the category you pick</string>
+    <string name="widget_pomodoro_custom">Or set your own</string>
+    <string name="widget_pomodoro_custom_plan">Custom</string>
+    <string name="widget_category_ask">Ask every time</string>
+    <string name="widget_category_ask_title">Pick a category</string>
     <string name="widget_timer_set_up">Tap to set up</string>
     <string name="widget_timer_options">Session options</string>
     <string name="widget_timer_custom_hint">Pick a preset or type any amount</string>
-    <string name="pick_category_to_save">Pick a category to save this session</string>
     <!-- Pomodoro -->
     <string name="pomodoro">Pomodoro</string>
     <string name="mode_timer">Countdown</string>

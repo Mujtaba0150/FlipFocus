@@ -14,12 +14,10 @@ import dev.focusdown.app.MainActivity
 import dev.focusdown.app.R
 import dev.focusdown.app.data.goals.GoalHistory
 import dev.focusdown.app.data.local.AppDatabase
-import dev.focusdown.app.data.pending.PendingSessionStore
 import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.settings.DailyCondition
 import dev.focusdown.app.data.settings.ReminderKind
 import dev.focusdown.app.data.settings.SettingsRepository
-import dev.focusdown.app.domain.model.SessionRecord
 import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.service.FocusForegroundService
 import kotlinx.coroutines.CoroutineScope
@@ -55,11 +53,7 @@ class ReminderReceiver : BroadcastReceiver() {
     private suspend fun message(context: Context, kind: ReminderKind, condition: DailyCondition): ReminderMessage? {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        // Widget sessions still waiting for a category count as focus too.
-        val pending = PendingSessionStore(context).pending.first().map {
-            SessionRecord(0, it.startedAtEpochMillis, it.focusedSeconds, it.pickupCount, null, null)
-        }
-        val sessions = SessionRepository(AppDatabase.getInstance(context)).sessions.first() + pending
+        val sessions = SessionRepository(AppDatabase.getInstance(context)).sessions.first()
         val goals = GoalHistory(context).goalDays.first()
         val summary = StatsCalculator.calculate(sessions, today, zone, goals)
         return ReminderRules.messageFor(

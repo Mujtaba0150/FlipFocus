@@ -34,7 +34,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Home-screen widgets: today's focus, the streak, a one-tap timer and the consistency grid. -->
+        <!-- Home-screen widgets: today's focus, the streak, a one-tap timer, a one-tap Pomodoro and the consistency grid. -->
         <receiver
             android:name=".widget.TodayWidgetReceiver"
             android:exported="true"
@@ -72,6 +72,18 @@
         </receiver>
 
         <receiver
+            android:name=".widget.PomodoroWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_pomodoro_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pomodoro_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.GridWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_grid_name">
@@ -95,6 +107,17 @@
         <!-- Sets up a Timer widget when it's placed (and when it's reconfigured). -->
         <activity
             android:name=".widget.TimerWidgetConfigActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.FaceDownOSS">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- Sets up a Pomodoro widget when it's placed (and when it's reconfigured). -->
+        <activity
+            android:name=".widget.PomodoroWidgetConfigActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:theme="@style/Theme.FaceDownOSS">

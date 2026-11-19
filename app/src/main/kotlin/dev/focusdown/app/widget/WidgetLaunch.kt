@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import dev.focusdown.app.MainActivity
+import dev.focusdown.app.domain.engine.PomodoroPlan
 
 /** What a tapped home-screen widget asks the app to do once it opens. */
 sealed interface WidgetLaunch {
@@ -16,7 +17,7 @@ sealed interface WidgetLaunch {
 
     /**
      * Timer widget or Quick Settings tile: start a session of [minutes] with its own options.
-     * [categoryId] is set by the tile; a widget session has none and is asked for one at the end.
+     * [categoryId] `null` (a widget set to ask): the app asks for one before it starts.
      */
     data class StartTimer(
         val minutes: Int,
@@ -26,7 +27,21 @@ sealed interface WidgetLaunch {
         val categoryId: String? = null,
     ) : WidgetLaunch
 
+    /** Pomodoro widget: start its plan, every round saved under [categoryId] (`null`: ask first). */
+    data class StartPomodoro(
+        val plan: PomodoroPlan,
+        val categoryId: String?,
+        val dnd: Boolean,
+        val noPause: Boolean,
+    ) : WidgetLaunch
+
     companion object {
+        private const val ACTION_START_POMODORO = "dev.focusdown.app.widget.START_POMODORO"
+        private const val EXTRA_FOCUS = "focus_minutes"
+        private const val EXTRA_SHORT_BREAK = "short_break_minutes"
+        private const val EXTRA_LONG_BREAK = "long_break_minutes"
+        private const val EXTRA_LONG_EVERY = "long_break_every"
+        private const val EXTRA_ROUNDS = "rounds"
         private const val ACTION_OPEN_STATS = "dev.focusdown.app.widget.OPEN_STATS"
         private const val ACTION_OPEN_STATS_GRID = "dev.focusdown.app.widget.OPEN_STATS_GRID"
         private const val ACTION_START_TIMER = "dev.focusdown.app.widget.START_TIMER"
@@ -48,6 +63,22 @@ sealed interface WidgetLaunch {
                     categoryId = intent.getStringExtra(EXTRA_CATEGORY),
                 )
             }
+            ACTION_START_POMODORO -> {
+                val defaults = PomodoroPlan()
+                fun int(key: String, default: Int, max: Int) = intent.getIntExtra(key, default).coerceIn(1, max)
+                StartPomodoro(
+                    plan = PomodoroPlan(
+                        focusMinutes = int(EXTRA_FOCUS, defaults.focusMinutes, 999),
+                        shortBreakMinutes = int(EXTRA_SHORT_BREAK, defaults.shortBreakMinutes, 999),
+                        longBreakMinutes = int(EXTRA_LONG_BREAK, defaults.longBreakMinutes, 999),
+                        longBreakEvery = int(EXTRA_LONG_EVERY, defaults.longBreakEvery, PomodoroPlan.MAX_ROUNDS),
+                        rounds = int(EXTRA_ROUNDS, defaults.rounds, PomodoroPlan.MAX_ROUNDS),
+                    ),
+                    categoryId = intent.getStringExtra(EXTRA_CATEGORY),
+                    dnd = intent.getBooleanExtra(EXTRA_DND, false),
+                    noPause = intent.getBooleanExtra(EXTRA_NO_PAUSE, false),
+                )
+            }
             else -> null
         }
 
@@ -61,7 +92,22 @@ sealed interface WidgetLaunch {
                 // Unique per widget, so each one's tap carries its own amount and options.
                 .setData(Uri.parse("facedown://widget/timer/$appWidgetId"))
                 .putExtra(EXTRA_MINUTES, config.minutes)
+                .apply { config.categoryId?.let { putExtra(EXTRA_CATEGORY, it) } }
                 .putExtra(EXTRA_OVERTIME, config.overtime)
+                .putExtra(EXTRA_DND, config.dnd)
+                .putExtra(EXTRA_NO_PAUSE, config.noPause)
+
+        fun startPomodoroIntent(context: Context, appWidgetId: Int, config: PomodoroWidgetConfig): Intent =
+            appIntent(context)
+                .setAction(ACTION_START_POMODORO)
+                // Unique per widget, so each one's tap carries its own plan and options.
+                .setData(Uri.parse("facedown://widget/pomodoro/$appWidgetId"))
+                .putExtra(EXTRA_FOCUS, config.plan.focusMinutes)
+                .putExtra(EXTRA_SHORT_BREAK, config.plan.shortBreakMinutes)
+                .putExtra(EXTRA_LONG_BREAK, config.plan.longBreakMinutes)
+                .putExtra(EXTRA_LONG_EVERY, config.plan.longBreakEvery)
+                .putExtra(EXTRA_ROUNDS, config.plan.rounds)
+                .apply { config.categoryId?.let { putExtra(EXTRA_CATEGORY, it) } }
                 .putExtra(EXTRA_DND, config.dnd)
                 .putExtra(EXTRA_NO_PAUSE, config.noPause)
 

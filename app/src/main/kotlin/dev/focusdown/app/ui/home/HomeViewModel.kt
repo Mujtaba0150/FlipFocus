@@ -13,8 +13,6 @@ import android.net.Uri
 import android.util.Log
 import dev.focusdown.app.data.backup.BackupManager
 import dev.focusdown.app.data.dnd.DoNotDisturbController
-import dev.focusdown.app.data.pending.PendingSession
-import dev.focusdown.app.data.pending.PendingSessionStore
 import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.repository.SessionRepository
@@ -67,26 +65,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val dndController = DoNotDisturbController(application)
     private val repository = SessionRepository(AppDatabase.getInstance(application))
     private val settingsRepository = SettingsRepository(application)
-    private val pendingStore = PendingSessionStore(application)
     private val backupManager = BackupManager(application)
 
     private var serviceBinder: FocusForegroundService.LocalBinder? = null
     /** The binder once connected, for work that has to wait for the service's real state. */
     private val connectedBinder = MutableStateFlow<FocusForegroundService.LocalBinder?>(null)
     private var phaseCollectionJob: Job? = null
-    private var categoryRequiredJob: Job? = null
-
-    private val mutableAwaitingCategory = MutableStateFlow(false)
-    /** The current session came from the Timer widget, so it ends as a pending session. */
-    val awaitingCategory: StateFlow<Boolean> = mutableAwaitingCategory.asStateFlow()
-
-    /** Widget sessions that finished but still need a category before they're saved. */
-    val pendingSessions: StateFlow<List<PendingSession>> =
-        pendingStore.pending.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    private val mutablePendingHidden = MutableStateFlow(false)
-    /** The pending-category dialog was closed without picking; it's back next time the app opens. */
-    val pendingHidden: StateFlow<Boolean> = mutablePendingHidden.asStateFlow()
 
     private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
     val phase: StateFlow<TimerPhase> = mutablePhase.asStateFlow()
@@ -100,17 +84,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             phaseCollectionJob = viewModelScope.launch {
                 localBinder.service.engine.phase.collect { mutablePhase.value = it }
             }
-            categoryRequiredJob?.cancel()
-            categoryRequiredJob = viewModelScope.launch {
-                localBinder.service.categoryRequired.collect { mutableAwaitingCategory.value = it }
-            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             serviceBinder = null
             connectedBinder.value = null
             phaseCollectionJob?.cancel()
-            categoryRequiredJob?.cancel()
         }
     }
 
@@ -254,7 +233,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         phaseCollectionJob?.cancel()
-        categoryRequiredJob?.cancel()
         getApplication<Application>().unbindService(serviceConnection)
     }
 
@@ -319,17 +297,52 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** A widget set to "Ask every time", waiting for its category before it starts. */
+    sealed interface WidgetStart {
+        data class Countdown(val minutes: Int, val overtime: Boolean, val dnd: Boolean, val noPause: Boolean) : WidgetStart
+        data class Pomodoro(val plan: PomodoroPlan, val dnd: Boolean, val noPause: Boolean) : WidgetStart
+    }
+
+    private val mutableAskCategory = MutableStateFlow<WidgetStart?>(null)
+
+    /** Set while the Timer screen asks which category a widget's session is for. */
+    val askCategory: StateFlow<WidgetStart?> = mutableAskCategory.asStateFlow()
+
+    /** The category was picked: the widget's session starts with it. */
+    fun startAskedWidget(category: SessionCategory) {
+        val start = mutableAskCategory.value ?: return
+        mutableAskCategory.value = null
+        when (start) {
+            is WidgetStart.Countdown -> startWidgetSession(start.minutes, start.overtime, start.dnd, start.noPause, category.id)
+            is WidgetStart.Pomodoro -> startWidgetPomodoro(start.plan, category.id, start.dnd, start.noPause)
+        }
+    }
+
+    /** The question was dismissed: nothing starts. */
+    fun cancelAskedWidget() {
+        mutableAskCategory.value = null
+    }
+
+    /** Right after the app opens the bind may not be through yet, and phase would still read Idle with a session running, so this checks the service's own state. */
+    private suspend fun sessionUnderWay(): Boolean {
+        val service = connectedBinder.filterNotNull().first().service
+        val current = service.engine.phase.value
+        return (current !is TimerPhase.Idle && current !is TimerPhase.Completed && current !is TimerPhase.Failed) ||
+            service.pomodoro.state.value != null
+    }
+
     /**
      * A session from the Timer widget or the Quick Settings tile: its own duration and
-     * options. The tile names a category; a widget session has none until it ends. Ignored if
-     * a session is already under way.
+     * options. Without a category (a widget set to ask), the category is asked for first.
+     * Ignored if a session is already under way.
      */
     fun startWidgetSession(minutes: Int, overtime: Boolean, dnd: Boolean, noPause: Boolean, categoryId: String? = null) {
         viewModelScope.launch {
-            // Right after the app opens the bind may not be through yet, and phase would still
-            // read Idle even with a session running — so check the service's own state.
-            val current = connectedBinder.filterNotNull().first().service.engine.phase.value
-            if (current !is TimerPhase.Idle && current !is TimerPhase.Completed && current !is TimerPhase.Failed) return@launch
+            if (sessionUnderWay()) return@launch
+            if (categoryId == null) {
+                mutableAskCategory.value = WidgetStart.Countdown(minutes, overtime, dnd, noPause)
+                return@launch
+            }
             startService(
                 config = SessionConfig(
                     targetSeconds = minutes * SECONDS_PER_MINUTE,
@@ -337,41 +350,38 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                     // DND only actually switches on with the access granted.
                     dndEnabled = dnd && dndController.hasAccess(),
                     noPauseEnabled = noPause,
-                    categoryRequired = categoryId == null,
                 ),
                 // A deleted category falls back to the first one, as on the Timer screen.
-                category = categoryId?.let { id -> repository.categories.first().resolve(id) },
+                category = repository.categories.first().resolve(categoryId),
             )
         }
     }
 
-    /** Saves a pending widget session with the category picked for it, then backs up. */
-    fun savePendingSession(pending: PendingSession, category: SessionCategory, notes: String) {
+    /**
+     * The Pomodoro widget: its own plan, category and options. Without a category (set to
+     * ask), the category is asked for first. Ignored if a session is already under way.
+     */
+    fun startWidgetPomodoro(plan: PomodoroPlan, categoryId: String?, dnd: Boolean, noPause: Boolean) {
         viewModelScope.launch {
-            repository.recordSession(
-                SessionResult(pending.startedAtEpochMillis, pending.focusedSeconds, pending.pickupCount, category),
-                notes = notes,
+            if (sessionUnderWay()) return@launch
+            if (categoryId == null) {
+                mutableAskCategory.value = WidgetStart.Pomodoro(plan, dnd, noPause)
+                return@launch
+            }
+            val service = connectedBinder.filterNotNull().first().service
+            val context = getApplication<Application>()
+            ContextCompat.startForegroundService(context, serviceIntent(context))
+            val config = SessionConfig(
+                targetSeconds = plan.focusMinutes * SECONDS_PER_MINUTE,
+                overtimeEnabled = false,
+                // DND only actually switches on with the access granted.
+                dndEnabled = dnd && dndController.hasAccess(),
+                noPauseEnabled = noPause,
             )
-            pendingStore.remove(pending.startedAtEpochMillis)
-            runAutoBackup()
+            // A deleted category falls back to the first one, as on the Timer screen.
+            val category = repository.categories.first().resolve(categoryId) ?: selectedCategory.value
+            service.startPomodoro(plan, config, category)
         }
-        returnToSetupAfterPending()
-    }
-
-    /** Closes the pending-category dialog without saving; the session stays pending. */
-    fun hidePending() {
-        mutablePendingHidden.value = true
-        returnToSetupAfterPending()
-    }
-
-    /** The app came back to the foreground: ask again about any pending session. */
-    fun showPendingAgain() {
-        mutablePendingHidden.value = false
-    }
-
-    /** The widget session's run is over (it's in the pending list now): back to setup. */
-    private fun returnToSetupAfterPending() {
-        if (phase.value is TimerPhase.Completed && awaitingCategory.value) serviceBinder?.service?.giveUp()
     }
 
     private suspend fun runAutoBackup() {

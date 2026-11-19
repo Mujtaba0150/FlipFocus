@@ -8,7 +8,10 @@ import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import dev.focusdown.app.domain.engine.PomodoroPlan
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -88,6 +91,45 @@ fun ringBitmap(ring: RingSettings, progress: Float, sizePx: Int = 420): Bitmap {
     return image.asAndroidBitmap()
 }
 
+/**
+ * A Pomodoro's timeline as two white images of the same size, laid over each other: the
+ * focus bars, and the breaks (long ones solid, short ones faint). The widget tints the first
+ * with the theme's primary colour and the second with its tertiary, as in the app.
+ */
+fun pomodoroTimelineBitmaps(plan: PomodoroPlan, widthPx: Int = 600, heightPx: Int = 30): Pair<Bitmap, Bitmap> {
+    val focus = ImageBitmap(widthPx, heightPx)
+    val breaks = ImageBitmap(widthPx, heightPx)
+    data class Block(val minutes: Int, val isBreak: Boolean, val alpha: Float)
+    val blocks = buildList {
+        for (round in 1..plan.rounds) {
+            add(Block(plan.focusMinutes, false, 1f))
+            if (round < plan.rounds) {
+                val long = plan.longBreakAfter(round)
+                add(Block(if (long) plan.longBreakMinutes else plan.shortBreakMinutes, true, if (long) 1f else 0.45f))
+            }
+        }
+    }
+    val gap = heightPx * 0.4f
+    val usable = widthPx - gap * (blocks.size - 1)
+    val total = blocks.sumOf { it.minutes }.toFloat()
+    val size = Size(widthPx.toFloat(), heightPx.toFloat())
+    val density = Density(1f)
+    var x = 0f
+    blocks.forEach { block ->
+        val width = usable * block.minutes / total
+        CanvasDrawScope().draw(density, LayoutDirection.Ltr, Canvas(if (block.isBreak) breaks else focus), size) {
+            drawRoundRect(
+                color = Color.White.copy(alpha = block.alpha),
+                topLeft = Offset(x, 0f),
+                size = Size(width, heightPx.toFloat()),
+                cornerRadius = CornerRadius(heightPx / 2f),
+            )
+        }
+        x += width + gap
+    }
+    return focus.asAndroidBitmap() to breaks.asAndroidBitmap()
+}
+
 /** "1h 25m" / "25m", like the Stats screen. */
 fun formatWidgetDuration(context: Context, totalSeconds: Long): String {
     val hours = (totalSeconds / 3600).toInt()
@@ -144,7 +186,7 @@ object WidgetUpdates {
     /** Colours or ring style changed: everything is redrawn. */
     fun refreshAll(context: Context) = refresh(context.applicationContext, timer = true)
 
-    /** Whether the refresh waiting to run should redraw the Timer widgets too. */
+    /** Whether the refresh waiting to run should redraw the Timer and Pomodoro widgets too. */
     private var timerRequested = false
 
     @Synchronized
@@ -159,7 +201,10 @@ object WidgetUpdates {
                 TodayWidget().updateAll(context)
                 StreakWidget().updateAll(context)
                 GridWidget().updateAll(context)
-                if (includeTimer) TimerWidget().updateAll(context)
+                if (includeTimer) {
+                    TimerWidget().updateAll(context)
+                    PomodoroWidget().updateAll(context)
+                }
             }
         }
     }

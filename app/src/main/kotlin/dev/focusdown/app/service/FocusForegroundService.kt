@@ -31,8 +31,6 @@ import dev.focusdown.app.MainActivity
 import dev.focusdown.app.data.backup.BackupManager
 import dev.focusdown.app.data.dnd.DoNotDisturbController
 import dev.focusdown.app.data.local.AppDatabase
-import dev.focusdown.app.data.pending.PendingSession
-import dev.focusdown.app.data.pending.PendingSessionStore
 import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.sensor.OrientationSensorSource
 import dev.focusdown.app.data.settings.SettingsRepository
@@ -88,7 +86,6 @@ class FocusForegroundService : LifecycleService() {
     private val repository by lazy { SessionRepository(AppDatabase.getInstance(this)) }
     private val settingsRepository by lazy { SettingsRepository(this) }
     private val backupManager by lazy { BackupManager(this) }
-    private val pendingStore by lazy { PendingSessionStore(this) }
     private val goalHistory by lazy { GoalHistory(this) }
 
     val engine: FocusTimerEngine by lazy {
@@ -98,12 +95,6 @@ class FocusForegroundService : LifecycleService() {
     private var activeConfig: SessionConfig? = null
     private var activeCategory: SessionCategory? = null
 
-    private val mutableCategoryRequired = MutableStateFlow(false)
-    /**
-     * True for a session started from the Timer widget: when it finishes it's held as
-     * pending (not saved) until a category is picked, so the usual result dialog is skipped.
-     */
-    val categoryRequired: StateFlow<Boolean> = mutableCategoryRequired.asStateFlow()
     /** Runs a Pomodoro's rounds and breaks on top of [engine]; its state is `null` outside one. */
     val pomodoro: PomodoroController by lazy {
         PomodoroController(
@@ -242,15 +233,13 @@ class FocusForegroundService : LifecycleService() {
         }
     }
 
-    /** Today's saved focus, widget sessions still waiting for a category included. */
+    /** Today's saved focus. */
     private suspend fun todaySeconds(): Long {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
         val start = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val saved = repository.sessions.first().filter { it.startedAtEpochMillis in start until end }.sumOf { it.focusedSeconds }
-        val pending = pendingStore.pending.first().filter { it.startedAtEpochMillis in start until end }.sumOf { it.focusedSeconds }
-        return saved + pending
+        return repository.sessions.first().filter { it.startedAtEpochMillis in start until end }.sumOf { it.focusedSeconds }
     }
 
     override fun onBind(intent: Intent): IBinder {
@@ -282,7 +271,6 @@ class FocusForegroundService : LifecycleService() {
     private fun startEngine(config: SessionConfig, category: SessionCategory, fresh: Boolean) {
         activeConfig = config
         activeCategory = category
-        mutableCategoryRequired.value = config.categoryRequired
         if (fresh) {
             mutableGoalReached.value = false
             mutableMilestones.value = emptyList()
@@ -317,7 +305,6 @@ class FocusForegroundService : LifecycleService() {
             is TimerPhase.Idle -> {
                 if (dndForSession) dndController.restore()
                 activeConfig = null
-                mutableCategoryRequired.value = false
                 pomodoroConfig = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -345,17 +332,9 @@ class FocusForegroundService : LifecycleService() {
                     lifecycleScope.launch {
                         checkDailyGoal(phase.result.startedAtEpochMillis, phase.result.focusedSeconds)
                         checkMilestones(phase.result)
-                        if (config.categoryRequired) {
-                            // Widget session: waits for a category before it's saved (and backed up).
-                            pendingStore.add(
-                                PendingSession(phase.result.startedAtEpochMillis, phase.result.focusedSeconds, phase.result.pickupCount),
-                            )
-                            announceFinished(phase)
-                        } else {
-                            repository.recordSession(phase.result)
-                            announceFinished(phase)
-                            runAutoBackup()
-                        }
+                        repository.recordSession(phase.result)
+                        announceFinished(phase)
+                        runAutoBackup()
                     }
                 }
                 // Stays alive (but not foreground) until the result dialog is dismissed —
@@ -389,27 +368,18 @@ class FocusForegroundService : LifecycleService() {
         if (goal <= 0) return
         val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
         val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val saved = repository.sessions.first().filter { it.startedAtEpochMillis in dayStart until dayEnd }.sumOf { it.focusedSeconds }
-        val pending = pendingStore.pending.first().filter { it.startedAtEpochMillis in dayStart until dayEnd }.sumOf { it.focusedSeconds }
-        val before = saved + pending
+        val before = repository.sessions.first().filter { it.startedAtEpochMillis in dayStart until dayEnd }.sumOf { it.focusedSeconds }
         if (before < goal && before + focusedSeconds >= goal) {
             mutableGoalReached.value = true
             notifyGoalReached(goal)
         }
     }
 
-    /**
-     * The milestones this session reaches: the history (widget sessions waiting for a category
-     * included) with and without it. Widget sessions don't show the result dialog, so for
-     * them this goes unseen.
-     */
+    /** The milestones this session reaches: the history with and without it. */
     private suspend fun checkMilestones(result: SessionResult) {
         val zone = ZoneId.systemDefault()
         val today = LocalDate.now(zone)
-        val pending = pendingStore.pending.first().map {
-            SessionRecord(0, it.startedAtEpochMillis, it.focusedSeconds, it.pickupCount, null, null)
-        }
-        val history = repository.sessions.first() + pending
+        val history = repository.sessions.first()
         val goals = goalHistory.goalDays.first()
         val before = MilestoneCalculator.calculate(history, goals, today, zone)
         val thisOne = SessionRecord(0, result.startedAtEpochMillis, result.focusedSeconds, result.pickupCount, null, null)

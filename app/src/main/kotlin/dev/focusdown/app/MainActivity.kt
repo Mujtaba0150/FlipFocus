@@ -192,6 +192,10 @@ private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit
                 selectedTab = AppTab.TIMER
                 homeViewModel.startWidgetSession(widgetLaunch.minutes, widgetLaunch.overtime, widgetLaunch.dnd, widgetLaunch.noPause, widgetLaunch.categoryId)
             }
+            is WidgetLaunch.StartPomodoro -> {
+                selectedTab = AppTab.TIMER
+                homeViewModel.startWidgetPomodoro(widgetLaunch.plan, widgetLaunch.categoryId, widgetLaunch.dnd, widgetLaunch.noPause)
+            }
         }
         onLaunchHandled()
     }

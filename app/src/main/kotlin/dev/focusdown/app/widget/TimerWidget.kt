@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
@@ -45,14 +46,24 @@ import dev.focusdown.app.data.settings.SettingsRepository
 import kotlinx.coroutines.flow.first
 import kotlin.math.min
 
-/** One Timer widget's setup: how long, and its own overtime / DND / no-pause choices. */
-data class TimerWidgetConfig(val minutes: Int, val overtime: Boolean, val dnd: Boolean, val noPause: Boolean) {
+/**
+ * One Timer widget's setup: how long, its category ([categoryId] `null` = ask before each
+ * session starts), and its own overtime / DND / no-pause choices.
+ */
+data class TimerWidgetConfig(
+    val minutes: Int,
+    val overtime: Boolean,
+    val dnd: Boolean,
+    val noPause: Boolean,
+    val categoryId: String? = null,
+) {
 
     fun writeTo(prefs: androidx.datastore.preferences.core.MutablePreferences) {
         prefs[MINUTES] = minutes
         prefs[OVERTIME] = overtime
         prefs[DND] = dnd
         prefs[NO_PAUSE] = noPause
+        if (categoryId != null) prefs[CATEGORY] = categoryId else prefs.remove(CATEGORY)
     }
 
     companion object {
@@ -60,10 +71,11 @@ data class TimerWidgetConfig(val minutes: Int, val overtime: Boolean, val dnd: B
         private val OVERTIME = booleanPreferencesKey("overtime")
         private val DND = booleanPreferencesKey("dnd")
         private val NO_PAUSE = booleanPreferencesKey("no_pause")
+        private val CATEGORY = stringPreferencesKey("category")
 
         /** `null` until the widget has been set up. */
         fun from(prefs: Preferences): TimerWidgetConfig? = prefs[MINUTES]?.let {
-            TimerWidgetConfig(it, prefs[OVERTIME] ?: false, prefs[DND] ?: false, prefs[NO_PAUSE] ?: false)
+            TimerWidgetConfig(it, prefs[OVERTIME] ?: false, prefs[DND] ?: false, prefs[NO_PAUSE] ?: false, prefs[CATEGORY])
         }
     }
 }

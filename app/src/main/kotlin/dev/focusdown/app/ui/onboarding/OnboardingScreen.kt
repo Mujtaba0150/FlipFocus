@@ -497,13 +497,13 @@ private fun DefaultsPage(settings: AppSettings, viewModel: SettingsViewModel) {
             ),
             checked = settings.dndEnabled && dndAvailable,
             enabled = dndAvailable,
-        ) { on -> viewModel.update { it.copy(dndEnabled = on) } }
+        ) { on -> viewModel.update { it.copy(dndEnabled = on, pomodoroDndEnabled = on) } }
         SwitchRow(
             Icons.Filled.Pause,
             stringResource(R.string.no_pause_mode),
             stringResource(R.string.no_pause_mode_subtitle),
             settings.noPauseEnabled,
-        ) { on -> viewModel.update { it.copy(noPauseEnabled = on) } }
+        ) { on -> viewModel.update { it.copy(noPauseEnabled = on, pomodoroNoPauseEnabled = on) } }
     }
     Spacer(modifier = Modifier.height(16.dp))
 }

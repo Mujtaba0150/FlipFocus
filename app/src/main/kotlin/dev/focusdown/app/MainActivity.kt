@@ -370,7 +370,7 @@ private fun appTour() = SpotlightTour(
         ),
         // Settings
         SpotlightStep(
-            listOf("settings.durations", "settings.categories"),
+            listOf("settings.countdown", "settings.categories"),
             R.string.tour_settings_lists_title,
             R.string.tour_settings_lists_body,
             screen = AppTab.SETTINGS.name,

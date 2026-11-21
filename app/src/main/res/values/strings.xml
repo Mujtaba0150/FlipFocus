@@ -268,18 +268,19 @@
     <string name="delete_session_body">It will be removed from your history and stats. This can\'t be undone.</string>
 
     <!-- Settings: main -->
-    <string name="preferences">Preferences</string>
+    <string name="settings_section_timer">Timer</string>
+    <string name="settings_section_goals">Goals and reminders</string>
+    <string name="settings_section_app">App</string>
     <string name="timer_options">Timer options</string>
-    <string name="timer_options_subtitle">Sounds, haptics, session defaults</string>
-    <string name="durations">Durations</string>
-    <string name="durations_row_subtitle">Add, edit or remove quick-pick times</string>
+    <string name="timer_options_subtitle">Sounds, haptics, lock screen, automation</string>
+    <string name="countdown">Countdown</string>
+    <string name="countdown_row_subtitle">Session defaults and quick-pick times</string>
     <string name="categories">Categories</string>
     <string name="categories_row_subtitle">Add, rename or remove categories</string>
     <string name="appearance">Appearance</string>
     <string name="appearance_subtitle">Theme, accent, ring and grid</string>
     <string name="language">Language</string>
     <string name="system_default">System default</string>
-    <string name="support">Support</string>
     <string name="report_bug">Report a bug</string>
     <string name="report_bug_subtitle">Found an issue? Open one on GitHub</string>
     <string name="source_code">Source code</string>
@@ -303,7 +304,7 @@
     <string name="vibration">Vibration</string>
     <string name="vibration_subtitle">Vibrate when you reach your target</string>
     <string name="session_defaults">Session defaults</string>
-    <string name="session_defaults_hint">Same switches as the icons on the Timer screen.</string>
+    <string name="session_defaults_hint">Same switches as the icons on the Timer screen in this mode.</string>
     <string name="do_not_disturb">Do not disturb</string>
     <string name="do_not_disturb_subtitle">Silence interruptions while face down</string>
     <string name="overtime_subtitle">Keep counting after the target until you pick up</string>
@@ -312,14 +313,12 @@
     <string name="dnd_access_body_settings">FaceDown OSS needs Do Not Disturb access to silence notifications during a session.</string>
 
     <!-- Settings: durations & categories -->
-    <string name="durations_subtitle">Quick picks on the Timer screen</string>
     <string name="presets">Presets</string>
     <string name="preset_minutes">%1$d min</string>
     <string name="add_duration">Add duration</string>
     <string name="edit_duration">Edit duration</string>
     <string name="durations_hint">For a one-off time, tap the number in the middle of the Countdown ring — it won\'t be saved here.</string>
     <string name="duplicate_preset">You already have a %1$d min preset</string>
-    <string name="categories_subtitle">What a session counts as</string>
     <string name="add_category">Add category</string>
     <string name="rename_category">Rename category</string>
     <string name="categories_hint">Drag ⠇⠇ (or long-press a row) to reorder — the Timer screen follows this order. Renaming a category updates every session logged with it.</string>
@@ -485,7 +484,7 @@
     <string name="tour_timer_modes_title">Session modes</string>
     <string name="tour_timer_modes_body">Overtime, Do Not Disturb and No pause mode. Tap to switch each on or off — long-press any button in the app for a hint.</string>
     <string name="tour_timer_presets_title">Quick picks</string>
-    <string name="tour_timer_presets_body">Your saved durations. Add, edit or remove them in Settings → Durations.</string>
+    <string name="tour_timer_presets_body">Your saved durations. Add, edit or remove them in Settings → Countdown.</string>
     <string name="tour_timer_categories_title">What it counts as</string>
     <string name="tour_timer_categories_body">Pick a category for the session. You can still change it when it ends, or later from Stats.</string>
     <string name="tour_timer_start_title">Start</string>
@@ -507,7 +506,7 @@
     <string name="flip_to_start_test">Turn your phone over to start the test</string>
     <string name="notification_flip_for_test">Turn your phone over to start the test</string>
     <string name="tour_settings_lists_title">Durations and categories</string>
-    <string name="tour_settings_lists_body">Manage the quick-pick times and categories shown on the Timer screen. Categories can be dragged into any order.</string>
+    <string name="tour_settings_lists_body">Countdown holds the quick-pick times shown on the Timer screen. Categories can be dragged into any order.</string>
     <string name="tour_settings_appearance_title">Make it yours</string>
     <string name="tour_settings_appearance_body">Theme, Material You or your own accent colour, the style of the ring, and how the consistency grid looks.</string>
     <string name="tour_settings_data_title">Your data</string>
@@ -611,7 +610,7 @@
     <string name="pomodoro_round_failed_body">You didn\'t put your phone back down in time, so this round wasn\'t logged. The rounds before it are saved.</string>
     <string name="pomodoro_retry_round">Retry round</string>
     <string name="pomodoro_done">Pomodoro complete</string>
-    <string name="pomodoro_settings_subtitle">Focus rounds with breaks between</string>
+    <string name="pomodoro_settings_subtitle">Session defaults and presets</string>
     <string name="pomodoro_settings_hint">Shown on the Timer screen once Pomodoro is switched on. Each round is saved as its own session.</string>
     <string name="pomodoro_rounds_title">Rounds</string>
     <plurals name="minutes_count">

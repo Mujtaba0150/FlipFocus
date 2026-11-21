@@ -107,7 +107,7 @@ class PomodoroWidgetConfigActivity : AppCompatActivity() {
                 val glanceId = GlanceAppWidgetManager(this@PomodoroWidgetConfigActivity).getGlanceIdBy(appWidgetId)
                 val prefs = getAppWidgetState(this@PomodoroWidgetConfigActivity, PreferencesGlanceStateDefinition, glanceId)
                 value = PomodoroWidgetConfig.from(prefs)
-                    ?: PomodoroWidgetConfig(loaded.pomodoro, null, loaded.dndEnabled && dnd.hasAccess(), loaded.noPauseEnabled)
+                    ?: PomodoroWidgetConfig(loaded.pomodoro, null, loaded.pomodoroDndEnabled && dnd.hasAccess(), loaded.pomodoroNoPauseEnabled)
             }
             FaceDownOssTheme(settings = loaded) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {

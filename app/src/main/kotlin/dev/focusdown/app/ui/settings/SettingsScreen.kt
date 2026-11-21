@@ -191,7 +191,7 @@ private enum class SettingsPage(val parent: SettingsPage? = null) {
     POMODORO(MAIN),
     MILESTONES(MAIN),
     REMINDERS(MAIN),
-    DURATIONS(MAIN),
+    COUNTDOWN(MAIN),
     CATEGORIES(MAIN),
     APPEARANCE(MAIN),
     APPEARANCE_THEME(APPEARANCE),
@@ -245,7 +245,7 @@ fun SettingsRoute(
                 SettingsPage.POMODORO -> PomodoroPresetsPage(current, viewModel, back)
                 SettingsPage.MILESTONES -> MilestonesPage(viewModel, back)
                 SettingsPage.REMINDERS -> RemindersPage(current, viewModel, back)
-                SettingsPage.DURATIONS -> DurationsPage(viewModel, back)
+                SettingsPage.COUNTDOWN -> CountdownPage(current, viewModel, back)
                 SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
                 SettingsPage.APPEARANCE -> AppearanceMenu(
                     viewModel = viewModel,
@@ -281,16 +281,25 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
     Column {
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { ScreenTitle(stringResource(R.string.tab_settings)) }
 
-        SectionLabel(stringResource(R.string.preferences))
+        // Grouped by what they're about: starting sessions, keeping at it, the app itself, and the project.
+        SectionLabel(stringResource(R.string.settings_section_timer))
         SettingsGroup {
             SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
+            SettingsRow(Icons.Filled.Timer, stringResource(R.string.countdown), stringResource(R.string.countdown_row_subtitle), onClick = { onNavigate(SettingsPage.COUNTDOWN) }, modifier = Modifier.spotlightTarget("settings.countdown"))
             SettingsRow(Icons.Filled.Repeat, stringResource(R.string.pomodoro), stringResource(R.string.pomodoro_settings_subtitle), onClick = { onNavigate(SettingsPage.POMODORO) })
+            SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
+            SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) })
+        }
+
+        SectionLabel(stringResource(R.string.settings_section_goals))
+        SettingsGroup {
             SettingsRow(Icons.Filled.Flag, stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onClick = { onNavigate(SettingsPage.GOALS) })
             SettingsRow(Icons.Filled.Notifications, stringResource(R.string.reminders), stringResource(R.string.reminders_subtitle), onClick = { onNavigate(SettingsPage.REMINDERS) })
             SettingsRow(Icons.Filled.EmojiEvents, stringResource(R.string.milestones), stringResource(R.string.milestones_subtitle), onClick = { onNavigate(SettingsPage.MILESTONES) })
-            SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) })
-            SettingsRow(Icons.Filled.Timer, stringResource(R.string.durations), stringResource(R.string.durations_row_subtitle), onClick = { onNavigate(SettingsPage.DURATIONS) }, modifier = Modifier.spotlightTarget("settings.durations"))
-            SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
+        }
+
+        SectionLabel(stringResource(R.string.settings_section_app))
+        SettingsGroup {
             SettingsRow(Icons.Filled.Palette, stringResource(R.string.appearance), stringResource(R.string.appearance_subtitle), onClick = { onNavigate(SettingsPage.APPEARANCE) }, modifier = Modifier.spotlightTarget("settings.appearance"))
             SettingsRow(
                 icon = Icons.Filled.Language,
@@ -298,18 +307,6 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
                 subtitle = AppLanguages.current()?.nativeName ?: stringResource(R.string.system_default),
                 onClick = { showLanguagePicker = true },
             )
-        }
-
-        SectionLabel(stringResource(R.string.support))
-        SettingsGroup {
-            SettingsRow(Icons.Filled.BugReport, stringResource(R.string.report_bug), stringResource(R.string.report_bug_subtitle), onClick = {
-                context.openUrl("$REPO_URL/issues/new")
-            })
-            SettingsRow(Icons.Filled.Code, stringResource(R.string.source_code), stringResource(R.string.source_code_subtitle), onClick = { context.openUrl(REPO_URL) })
-        }
-
-        SectionLabel(stringResource(R.string.data_management))
-        SettingsGroup {
             SettingsRow(Icons.Outlined.Storage, stringResource(R.string.data), stringResource(R.string.data_subtitle), onClick = { onNavigate(SettingsPage.DATA) }, modifier = Modifier.spotlightTarget("settings.data"))
         }
 
@@ -317,6 +314,10 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
         SettingsGroup {
             SettingsRow(Icons.Filled.Groups, stringResource(R.string.credits), stringResource(R.string.credits_subtitle), onClick = { onNavigate(SettingsPage.CREDITS) })
             SettingsRow(Icons.Filled.Replay, stringResource(R.string.replay_intro), stringResource(R.string.replay_intro_subtitle), onClick = onReplayIntro)
+            SettingsRow(Icons.Filled.BugReport, stringResource(R.string.report_bug), stringResource(R.string.report_bug_subtitle), onClick = {
+                context.openUrl("$REPO_URL/issues/new")
+            })
+            SettingsRow(Icons.Filled.Code, stringResource(R.string.source_code), stringResource(R.string.source_code_subtitle), onClick = { context.openUrl(REPO_URL) })
             SettingsRow(Icons.Filled.Info, stringResource(R.string.about), stringResource(R.string.version, version))
         }
     }
@@ -392,7 +393,7 @@ private fun RemindersPage(settings: AppSettings, viewModel: SettingsViewModel, o
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { exactOn = ReminderScheduler.canBeExact(context) }
 
     Column {
-        SubPageHeader(stringResource(R.string.reminders), stringResource(R.string.tab_settings), onBack)
+        SubPageHeader(stringResource(R.string.reminders), subtitle = null, onBack = onBack)
         if (!notificationsOn && settings.reminders.values.any { it.enabled }) {
             Spacer(modifier = Modifier.height(8.dp))
             SettingsGroup {
@@ -555,7 +556,7 @@ private fun MilestonesPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val locale = currentLocale()
     val dateFormat = remember(locale) { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale) }
     Column {
-        SubPageHeader(stringResource(R.string.milestones), stringResource(R.string.tab_settings), onBack)
+        SubPageHeader(stringResource(R.string.milestones), subtitle = null, onBack = onBack)
         milestones.groupBy { it.milestone.kind }.forEach { (kind, list) ->
             SectionLabel(stringResource(kind.sectionTitle()))
             // Each kind is one row of cards, scrolled sideways.
@@ -631,7 +632,7 @@ private fun DailyGoalPage(settings: AppSettings, viewModel: SettingsViewModel, o
     }
 
     Column {
-        SubPageHeader(stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onBack)
+        SubPageHeader(stringResource(R.string.daily_goal), subtitle = null, onBack = onBack)
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             stringResource(R.string.daily_goal_hint),
@@ -725,7 +726,7 @@ private fun TilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack
     val save = { change: (TileDefaults) -> TileDefaults -> viewModel.update { it.copy(tile = change(it.tile)) } }
 
     Column {
-        SubPageHeader(stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onBack)
+        SubPageHeader(stringResource(R.string.tile_settings), subtitle = null, onBack = onBack)
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             stringResource(R.string.tile_settings_hint),
@@ -759,7 +760,6 @@ private fun TilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack
 @Composable
 private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
-    var showDndAccessDialog by remember { mutableStateOf(false) }
 
     val tonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val data = result.data ?: return@rememberLauncherForActivityResult
@@ -769,7 +769,7 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
     val toneTitle = remember(settings.alarmToneUri) { context.toneTitle(settings.alarmToneUri) }
 
     Column {
-        SubPageHeader(stringResource(R.string.timer_options), stringResource(R.string.tab_settings), onBack)
+        SubPageHeader(stringResource(R.string.timer_options), subtitle = null, onBack = onBack)
 
         SectionLabel(stringResource(R.string.when_timer_finishes))
         SettingsGroup {
@@ -794,26 +794,6 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
             )
             SwitchRow(Icons.Filled.Vibration, stringResource(R.string.vibration), stringResource(R.string.vibration_subtitle), settings.vibrate) { on ->
                 viewModel.update { it.copy(vibrate = on) }
-            }
-        }
-
-        SectionLabel(stringResource(R.string.session_defaults))
-        Text(
-            stringResource(R.string.session_defaults_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
-        )
-        SettingsGroup {
-            SwitchRow(Icons.Outlined.DoNotDisturbOn, stringResource(R.string.do_not_disturb), stringResource(R.string.do_not_disturb_subtitle), settings.dndEnabled) { on ->
-                if (on && !viewModel.hasDndAccess()) showDndAccessDialog = true
-                else viewModel.update { it.copy(dndEnabled = on) }
-            }
-            SwitchRow(Icons.Filled.MoreTime, stringResource(R.string.overtime), stringResource(R.string.overtime_subtitle), settings.overtimeEnabled) { on ->
-                viewModel.update { it.copy(overtimeEnabled = on) }
-            }
-            SwitchRow(Icons.Filled.Pause, stringResource(R.string.no_pause_mode), stringResource(R.string.no_pause_mode_subtitle), settings.noPauseEnabled) { on ->
-                viewModel.update { it.copy(noPauseEnabled = on) }
             }
         }
 
@@ -853,21 +833,6 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
             ) { on -> viewModel.update { it.copy(automationEnabled = on) } }
         }
     }
-
-    if (showDndAccessDialog) {
-        AlertDialog(
-            onDismissRequest = { showDndAccessDialog = false },
-            title = { Text(stringResource(R.string.dnd_access_title)) },
-            text = { Text(stringResource(R.string.dnd_access_body_settings)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showDndAccessDialog = false
-                    context.startActivity(viewModel.dndAccessSettingsIntent())
-                }) { Text(stringResource(R.string.open_settings)) }
-            },
-            dismissButton = { TextButton(onClick = { showDndAccessDialog = false }) { Text(stringResource(R.string.not_now)) } },
-        )
-    }
 }
 
 private fun Context.toneTitle(uri: String?): String {
@@ -890,7 +855,7 @@ private enum class AppearanceTab(@StringRes val label: Int, @StringRes val subti
 private fun AppearanceMenu(viewModel: SettingsViewModel, onOpen: (AppearanceTab) -> Unit, onBack: () -> Unit) {
     var confirmReset by remember { mutableStateOf(false) }
     Column {
-        SubPageHeader(stringResource(R.string.appearance), stringResource(R.string.tab_settings), onBack)
+        SubPageHeader(stringResource(R.string.appearance), subtitle = null, onBack = onBack)
         SettingsGroup {
             AppearanceTab.entries.forEach { tab ->
                 SettingsRow(tab.icon, stringResource(tab.label), stringResource(tab.subtitle), onClick = { onOpen(tab) })
@@ -1588,7 +1553,7 @@ private fun DataPage(settings: AppSettings, viewModel: SettingsViewModel, onBack
     }
 
     Column {
-        SubPageHeader(stringResource(R.string.data_management), stringResource(R.string.tab_settings), onBack)
+        SubPageHeader(stringResource(R.string.data_management), subtitle = null, onBack = onBack)
 
         SectionLabel(stringResource(R.string.export_data))
         SettingsGroup {
@@ -1666,7 +1631,7 @@ private val libraries = listOf(
 private fun CreditsPage(onBack: () -> Unit) {
     val context = LocalContext.current
     Column {
-        SubPageHeader(stringResource(R.string.credits), stringResource(R.string.tab_settings), onBack)
+        SubPageHeader(stringResource(R.string.credits), subtitle = null, onBack = onBack)
 
         SectionLabel(stringResource(R.string.maintainer))
         SettingsGroup {

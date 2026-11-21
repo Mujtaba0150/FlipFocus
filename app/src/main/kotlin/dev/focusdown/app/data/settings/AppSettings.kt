@@ -117,6 +117,9 @@ data class AppSettings(
     val automationEnabled: Boolean = true,
     /** Daily focus goals in minutes, Monday..Sunday; 0 = no goal that day. */
     val dailyGoals: DailyGoals = DailyGoals.NONE,
+    /** Pomodoro's own Do Not Disturb and No pause defaults; the ones above are Countdown's. */
+    val pomodoroDndEnabled: Boolean = false,
+    val pomodoroNoPauseEnabled: Boolean = false,
     /** The Timer screen is set to Pomodoro rather than a single session. */
     val pomodoroMode: Boolean = false,
     /** The Pomodoro the Timer screen starts: a preset as picked, rounds as last set. */

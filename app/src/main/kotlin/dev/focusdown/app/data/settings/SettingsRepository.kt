@@ -58,6 +58,8 @@ class SettingsRepository(context: Context) {
             noPauseEnabled = this[Keys.NO_PAUSE] ?: defaults.noPauseEnabled,
             lockScreenEnabled = this[Keys.LOCK_SCREEN] ?: defaults.lockScreenEnabled,
             automationEnabled = this[Keys.AUTOMATION] ?: defaults.automationEnabled,
+            pomodoroDndEnabled = this[Keys.POMODORO_DND] ?: defaults.pomodoroDndEnabled,
+            pomodoroNoPauseEnabled = this[Keys.POMODORO_NO_PAUSE] ?: defaults.pomodoroNoPauseEnabled,
             pomodoroMode = this[Keys.POMODORO_MODE] ?: defaults.pomodoroMode,
             pomodoroPresets = this[Keys.POMODORO_PRESETS]?.let(::decodePlans)?.takeIf { it.isNotEmpty() } ?: defaults.pomodoroPresets,
             pomodoro = PomodoroPlan(
@@ -123,6 +125,8 @@ class SettingsRepository(context: Context) {
         this[Keys.NO_PAUSE] = s.noPauseEnabled
         this[Keys.LOCK_SCREEN] = s.lockScreenEnabled
         this[Keys.AUTOMATION] = s.automationEnabled
+        this[Keys.POMODORO_DND] = s.pomodoroDndEnabled
+        this[Keys.POMODORO_NO_PAUSE] = s.pomodoroNoPauseEnabled
         this[Keys.POMODORO_MODE] = s.pomodoroMode
         this[Keys.POMODORO_FOCUS] = s.pomodoro.focusMinutes
         this[Keys.POMODORO_SHORT] = s.pomodoro.shortBreakMinutes
@@ -181,6 +185,8 @@ class SettingsRepository(context: Context) {
         val DND = booleanPreferencesKey("dnd_enabled")
         val OVERTIME = booleanPreferencesKey("overtime_enabled")
         val NO_PAUSE = booleanPreferencesKey("no_pause_enabled")
+        val POMODORO_DND = booleanPreferencesKey("pomodoro_dnd_enabled")
+        val POMODORO_NO_PAUSE = booleanPreferencesKey("pomodoro_no_pause_enabled")
         val POMODORO_MODE = booleanPreferencesKey("pomodoro_mode")
         val POMODORO_FOCUS = intPreferencesKey("pomodoro_focus_minutes")
         val POMODORO_SHORT = intPreferencesKey("pomodoro_short_break_minutes")

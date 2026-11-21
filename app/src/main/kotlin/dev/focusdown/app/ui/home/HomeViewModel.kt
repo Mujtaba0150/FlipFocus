@@ -106,8 +106,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     val overtimeEnabled: StateFlow<Boolean> = settingsFlag { it.overtimeEnabled }
-    val dndEnabled: StateFlow<Boolean> = settingsFlag { it.dndEnabled }
-    val noPauseEnabled: StateFlow<Boolean> = settingsFlag { it.noPauseEnabled }
+    // Countdown and Pomodoro each have their own DND / no-pause; these follow the mode the screen is in.
+    val dndEnabled: StateFlow<Boolean> = settingsFlag { if (it.pomodoroMode) it.pomodoroDndEnabled else it.dndEnabled }
+    val noPauseEnabled: StateFlow<Boolean> = settingsFlag { if (it.pomodoroMode) it.pomodoroNoPauseEnabled else it.noPauseEnabled }
 
     private fun settingsFlag(read: (dev.focusdown.app.data.settings.AppSettings) -> Boolean): StateFlow<Boolean> =
         settings.map { it?.let(read) ?: false }
@@ -245,11 +246,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setDndEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.update { it.copy(dndEnabled = enabled) } }
+        viewModelScope.launch {
+            settingsRepository.update { if (it.pomodoroMode) it.copy(pomodoroDndEnabled = enabled) else it.copy(dndEnabled = enabled) }
+        }
     }
 
     fun setNoPauseEnabled(enabled: Boolean) {
-        viewModelScope.launch { settingsRepository.update { it.copy(noPauseEnabled = enabled) } }
+        viewModelScope.launch {
+            settingsRepository.update { if (it.pomodoroMode) it.copy(pomodoroNoPauseEnabled = enabled) else it.copy(noPauseEnabled = enabled) }
+        }
     }
 
     /** Whether the person has granted this app the special "Notification policy access" DND needs. */

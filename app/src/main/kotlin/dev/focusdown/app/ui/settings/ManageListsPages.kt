@@ -69,6 +69,11 @@ import dev.focusdown.app.ui.components.selectedAll
 import dev.focusdown.app.domain.model.SessionCategory
 import dev.focusdown.app.ui.components.SectionLabel
 import dev.focusdown.app.ui.components.SettingsGroup
+import dev.focusdown.app.ui.components.SwitchRow
+import androidx.compose.material.icons.filled.MoreTime
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.outlined.DoNotDisturbOn
+import androidx.compose.ui.platform.LocalContext
 import dev.focusdown.app.ui.components.SubPageHeader
 import dev.focusdown.app.ui.stats.categoryColor
 import androidx.compose.ui.res.stringResource
@@ -89,6 +94,14 @@ internal fun PomodoroPresetsPage(settings: AppSettings, viewModel: SettingsViewM
 
     Column {
         SubPageHeader(stringResource(R.string.pomodoro), subtitle = null, onBack = onBack)
+
+        SessionDefaults(
+            viewModel = viewModel,
+            dnd = settings.pomodoroDndEnabled,
+            onDndChange = { on -> viewModel.update { it.copy(pomodoroDndEnabled = on) } },
+            noPause = settings.pomodoroNoPauseEnabled,
+            onNoPauseChange = { on -> viewModel.update { it.copy(pomodoroNoPauseEnabled = on) } },
+        )
 
         SectionLabel(stringResource(R.string.presets))
         SettingsGroup {
@@ -130,13 +143,23 @@ internal fun PomodoroPresetsPage(settings: AppSettings, viewModel: SettingsViewM
 
 /** Add / edit / remove the quick-pick durations shown on the Timer screen. */
 @Composable
-internal fun DurationsPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
+internal fun CountdownPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
     val presets by viewModel.presetMinutes.collectAsState()
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Int?>(null) }
 
     Column {
-        SubPageHeader(stringResource(R.string.durations), stringResource(R.string.durations_subtitle), onBack)
+        SubPageHeader(stringResource(R.string.countdown), subtitle = null, onBack = onBack)
+
+        SessionDefaults(
+            viewModel = viewModel,
+            dnd = settings.dndEnabled,
+            onDndChange = { on -> viewModel.update { it.copy(dndEnabled = on) } },
+            noPause = settings.noPauseEnabled,
+            onNoPauseChange = { on -> viewModel.update { it.copy(noPauseEnabled = on) } },
+            overtime = settings.overtimeEnabled,
+            onOvertimeChange = { on -> viewModel.update { it.copy(overtimeEnabled = on) } },
+        )
 
         SectionLabel(stringResource(R.string.presets))
         SettingsGroup {
@@ -217,7 +240,7 @@ internal fun CategoriesPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
     val scheme = MaterialTheme.colorScheme
 
     Column {
-        SubPageHeader(stringResource(R.string.categories), stringResource(R.string.categories_subtitle), onBack)
+        SubPageHeader(stringResource(R.string.categories), subtitle = null, onBack = onBack)
 
         SectionLabel(stringResource(R.string.categories))
         ReorderableCategories(
@@ -464,4 +487,54 @@ private fun Hint(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 4.dp, top = 12.dp),
     )
+}
+
+/**
+ * A mode's session defaults: the same switches as the icons on the Timer screen in that mode.
+ * [overtime] is Countdown's only; Pomodoro passes `null`.
+ */
+@Composable
+private fun SessionDefaults(
+    viewModel: SettingsViewModel,
+    dnd: Boolean,
+    onDndChange: (Boolean) -> Unit,
+    noPause: Boolean,
+    onNoPauseChange: (Boolean) -> Unit,
+    overtime: Boolean? = null,
+    onOvertimeChange: (Boolean) -> Unit = {},
+) {
+    val context = LocalContext.current
+    var showDndAccessDialog by remember { mutableStateOf(false) }
+
+    SectionLabel(stringResource(R.string.session_defaults))
+    Text(
+        stringResource(R.string.session_defaults_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+    )
+    SettingsGroup {
+        SwitchRow(Icons.Outlined.DoNotDisturbOn, stringResource(R.string.do_not_disturb), stringResource(R.string.do_not_disturb_subtitle), dnd) { on ->
+            if (on && !viewModel.hasDndAccess()) showDndAccessDialog = true else onDndChange(on)
+        }
+        if (overtime != null) {
+            SwitchRow(Icons.Filled.MoreTime, stringResource(R.string.overtime), stringResource(R.string.overtime_subtitle), overtime, onCheckedChange = onOvertimeChange)
+        }
+        SwitchRow(Icons.Filled.Pause, stringResource(R.string.no_pause_mode), stringResource(R.string.no_pause_mode_subtitle), noPause, onCheckedChange = onNoPauseChange)
+    }
+
+    if (showDndAccessDialog) {
+        AlertDialog(
+            onDismissRequest = { showDndAccessDialog = false },
+            title = { Text(stringResource(R.string.dnd_access_title)) },
+            text = { Text(stringResource(R.string.dnd_access_body_settings)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDndAccessDialog = false
+                    context.startActivity(viewModel.dndAccessSettingsIntent())
+                }) { Text(stringResource(R.string.open_settings)) }
+            },
+            dismissButton = { TextButton(onClick = { showDndAccessDialog = false }) { Text(stringResource(R.string.not_now)) } },
+        )
+    }
 }

@@ -457,6 +457,8 @@
     <string name="onboarding_how_freehand_body">No target — tap ∞ and it runs until you pick your phone up.</string>
     <string name="onboarding_how_pause_title">Pause, or No pause</string>
     <string name="onboarding_how_pause_body">Pause whenever you need to, or switch on No pause mode so lifting your phone never stops the clock.</string>
+    <string name="onboarding_how_pomodoro_title">Pomodoro</string>
+    <string name="onboarding_how_pomodoro_body">Focus rounds with breaks between. Use your phone on a break, then flip it to start the next round. Each round is saved as its own session.</string>
     <string name="onboarding_permissions_title">A few permissions</string>
     <string name="onboarding_permissions_body">All are optional, and you can change them later in your phone\'s settings.</string>
     <string name="onboarding_notifications_title">Notifications</string>
@@ -479,6 +481,8 @@
     <string name="tour_step_counter">%1$d of %2$d</string>
     <string name="tour_skip">Skip tour</string>
     <string name="tour_done">Done</string>
+    <string name="tour_timer_pomodoro_title">Countdown or Pomodoro</string>
+    <string name="tour_timer_pomodoro_body">Countdown is one session of any length. Pomodoro runs focus rounds with breaks between, each round saved as its own session. Its presets are in Settings → Pomodoro.</string>
     <string name="tour_timer_duration_title">Set any duration</string>
     <string name="tour_timer_duration_body">Tap the number to type a one-off time that isn\'t saved as a preset.</string>
     <string name="tour_timer_modes_title">Session modes</string>
@@ -505,10 +509,18 @@
     <string name="tour_test_drive_session_name">Test</string>
     <string name="flip_to_start_test">Turn your phone over to start the test</string>
     <string name="notification_flip_for_test">Turn your phone over to start the test</string>
-    <string name="tour_settings_lists_title">Durations and categories</string>
-    <string name="tour_settings_lists_body">Countdown holds the quick-pick times shown on the Timer screen. Categories can be dragged into any order.</string>
+    <string name="tour_settings_timer_options_title">Timer options</string>
+    <string name="tour_settings_timer_options_body">The sound and vibration when a session ends, the timer on your lock screen, and letting apps like Tasker start sessions.</string>
+    <string name="tour_settings_modes_title">Countdown and Pomodoro</string>
+    <string name="tour_settings_modes_body">Each mode has its own session defaults. Countdown also holds the quick-pick times; Pomodoro, its presets.</string>
+    <string name="tour_settings_categories_title">Categories</string>
+    <string name="tour_settings_categories_body">What a session counts as. Add, rename or remove them, and drag them into any order.</string>
+    <string name="tour_settings_tile_title">Quick Settings tile</string>
+    <string name="tour_settings_tile_body">Add FaceDown OSS to your phone\'s Quick Settings, and pick what a tap on it starts.</string>
+    <string name="tour_settings_goals_title">Goals and reminders</string>
+    <string name="tour_settings_goals_body">A focus goal for each day of the week, a nudge if you haven\'t focused yet or your streak is at risk, and the milestones you\'ve reached.</string>
     <string name="tour_settings_appearance_title">Make it yours</string>
-    <string name="tour_settings_appearance_body">Theme, Material You or your own accent colour, the style of the ring, and how the consistency grid looks.</string>
+    <string name="tour_settings_appearance_body">Theme, Material You or your own accent colour, the style of the ring, how the consistency grid looks, and the app\'s language.</string>
     <string name="tour_settings_data_title">Your data</string>
     <string name="tour_settings_data_body">Export to CSV, back up and restore, or keep an automatic backup in a folder such as Google Drive.</string>
 

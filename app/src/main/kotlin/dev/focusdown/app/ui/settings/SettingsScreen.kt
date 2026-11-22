@@ -284,18 +284,18 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
         // Grouped by what they're about: starting sessions, keeping at it, the app itself, and the project.
         SectionLabel(stringResource(R.string.settings_section_timer))
         SettingsGroup {
-            SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) })
+            SettingsRow(Icons.Filled.Alarm, stringResource(R.string.timer_options), stringResource(R.string.timer_options_subtitle), onClick = { onNavigate(SettingsPage.TIMER) }, modifier = Modifier.spotlightTarget("settings.timerOptions"))
             SettingsRow(Icons.Filled.Timer, stringResource(R.string.countdown), stringResource(R.string.countdown_row_subtitle), onClick = { onNavigate(SettingsPage.COUNTDOWN) }, modifier = Modifier.spotlightTarget("settings.countdown"))
-            SettingsRow(Icons.Filled.Repeat, stringResource(R.string.pomodoro), stringResource(R.string.pomodoro_settings_subtitle), onClick = { onNavigate(SettingsPage.POMODORO) })
+            SettingsRow(Icons.Filled.Repeat, stringResource(R.string.pomodoro), stringResource(R.string.pomodoro_settings_subtitle), onClick = { onNavigate(SettingsPage.POMODORO) }, modifier = Modifier.spotlightTarget("settings.pomodoro"))
             SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
-            SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) })
+            SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) }, modifier = Modifier.spotlightTarget("settings.tile"))
         }
 
         SectionLabel(stringResource(R.string.settings_section_goals))
         SettingsGroup {
-            SettingsRow(Icons.Filled.Flag, stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onClick = { onNavigate(SettingsPage.GOALS) })
-            SettingsRow(Icons.Filled.Notifications, stringResource(R.string.reminders), stringResource(R.string.reminders_subtitle), onClick = { onNavigate(SettingsPage.REMINDERS) })
-            SettingsRow(Icons.Filled.EmojiEvents, stringResource(R.string.milestones), stringResource(R.string.milestones_subtitle), onClick = { onNavigate(SettingsPage.MILESTONES) })
+            SettingsRow(Icons.Filled.Flag, stringResource(R.string.daily_goal), stringResource(R.string.daily_goal_subtitle), onClick = { onNavigate(SettingsPage.GOALS) }, modifier = Modifier.spotlightTarget("settings.goal"))
+            SettingsRow(Icons.Filled.Notifications, stringResource(R.string.reminders), stringResource(R.string.reminders_subtitle), onClick = { onNavigate(SettingsPage.REMINDERS) }, modifier = Modifier.spotlightTarget("settings.reminders"))
+            SettingsRow(Icons.Filled.EmojiEvents, stringResource(R.string.milestones), stringResource(R.string.milestones_subtitle), onClick = { onNavigate(SettingsPage.MILESTONES) }, modifier = Modifier.spotlightTarget("settings.milestones"))
         }
 
         SectionLabel(stringResource(R.string.settings_section_app))
@@ -306,6 +306,7 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
                 title = stringResource(R.string.language),
                 subtitle = AppLanguages.current()?.nativeName ?: stringResource(R.string.system_default),
                 onClick = { showLanguagePicker = true },
+                modifier = Modifier.spotlightTarget("settings.language"),
             )
             SettingsRow(Icons.Outlined.Storage, stringResource(R.string.data), stringResource(R.string.data_subtitle), onClick = { onNavigate(SettingsPage.DATA) }, modifier = Modifier.spotlightTarget("settings.data"))
         }

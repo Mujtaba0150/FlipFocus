@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material3.Button
@@ -80,6 +81,7 @@ import dev.focusdown.app.R
 import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.ui.components.FocusRing
 import dev.focusdown.app.ui.components.PhoneFlip
+import dev.focusdown.app.ui.components.SectionLabel
 import dev.focusdown.app.ui.components.SettingsGroup
 import dev.focusdown.app.ui.components.SwitchRow
 import dev.focusdown.app.ui.settings.SettingsViewModel
@@ -328,6 +330,7 @@ private fun HowItWorksPage() {
         HowRow(Icons.Filled.MoreTime, R.string.onboarding_how_overtime_title, R.string.onboarding_how_overtime_body)
         HowRow(Icons.Filled.AllInclusive, R.string.onboarding_how_freehand_title, R.string.onboarding_how_freehand_body)
         HowRow(Icons.Filled.Pause, R.string.onboarding_how_pause_title, R.string.onboarding_how_pause_body)
+        HowRow(Icons.Filled.Repeat, R.string.onboarding_how_pomodoro_title, R.string.onboarding_how_pomodoro_body)
     }
     Spacer(modifier = Modifier.height(16.dp))
 }
@@ -480,8 +483,9 @@ private fun DefaultsPage(settings: AppSettings, viewModel: SettingsViewModel) {
     PageTitle(stringResource(R.string.onboarding_defaults_title))
     Spacer(modifier = Modifier.height(12.dp))
     PageBody(stringResource(R.string.onboarding_defaults_body))
-    Spacer(modifier = Modifier.height(24.dp))
+    Spacer(modifier = Modifier.height(4.dp))
 
+    SectionLabel(stringResource(R.string.countdown), Modifier.fillMaxWidth())
     SettingsGroup {
         SwitchRow(
             Icons.Filled.MoreTime,
@@ -489,21 +493,32 @@ private fun DefaultsPage(settings: AppSettings, viewModel: SettingsViewModel) {
             stringResource(R.string.overtime_subtitle),
             settings.overtimeEnabled,
         ) { on -> viewModel.update { it.copy(overtimeEnabled = on) } }
-        SwitchRow(
-            icon = Icons.Outlined.DoNotDisturbOn,
-            title = stringResource(R.string.do_not_disturb),
-            subtitle = stringResource(
-                if (dndAvailable) R.string.do_not_disturb_subtitle else R.string.onboarding_dnd_needs_access,
-            ),
-            checked = settings.dndEnabled && dndAvailable,
-            enabled = dndAvailable,
-        ) { on -> viewModel.update { it.copy(dndEnabled = on, pomodoroDndEnabled = on) } }
-        SwitchRow(
-            Icons.Filled.Pause,
-            stringResource(R.string.no_pause_mode),
-            stringResource(R.string.no_pause_mode_subtitle),
-            settings.noPauseEnabled,
-        ) { on -> viewModel.update { it.copy(noPauseEnabled = on, pomodoroNoPauseEnabled = on) } }
+        DndRow(settings.dndEnabled, dndAvailable) { on -> viewModel.update { it.copy(dndEnabled = on) } }
+        NoPauseRow(settings.noPauseEnabled) { on -> viewModel.update { it.copy(noPauseEnabled = on) } }
+    }
+
+    SectionLabel(stringResource(R.string.pomodoro), Modifier.fillMaxWidth())
+    SettingsGroup {
+        DndRow(settings.pomodoroDndEnabled, dndAvailable) { on -> viewModel.update { it.copy(pomodoroDndEnabled = on) } }
+        NoPauseRow(settings.pomodoroNoPauseEnabled) { on -> viewModel.update { it.copy(pomodoroNoPauseEnabled = on) } }
     }
     Spacer(modifier = Modifier.height(16.dp))
+}
+
+/** Do Not Disturb, off and disabled until access is allowed on the permissions page. */
+@Composable
+private fun DndRow(checked: Boolean, available: Boolean, onChange: (Boolean) -> Unit) {
+    SwitchRow(
+        icon = Icons.Outlined.DoNotDisturbOn,
+        title = stringResource(R.string.do_not_disturb),
+        subtitle = stringResource(if (available) R.string.do_not_disturb_subtitle else R.string.onboarding_dnd_needs_access),
+        checked = checked && available,
+        enabled = available,
+        onCheckedChange = onChange,
+    )
+}
+
+@Composable
+private fun NoPauseRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    SwitchRow(Icons.Filled.Pause, stringResource(R.string.no_pause_mode), stringResource(R.string.no_pause_mode_subtitle), checked, onCheckedChange = onChange)
 }

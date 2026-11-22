@@ -345,7 +345,8 @@ private fun appTour() = SpotlightTour(
     id = TOUR_APP,
     steps = listOf(
         // Timer
-        SpotlightStep(listOf("timer.duration"), R.string.tour_timer_duration_title, R.string.tour_timer_duration_body, screen = AppTab.TIMER.name),
+        SpotlightStep(listOf("timer.pomodoro"), R.string.tour_timer_pomodoro_title, R.string.tour_timer_pomodoro_body, screen = AppTab.TIMER.name),
+        SpotlightStep(listOf("timer.duration"), R.string.tour_timer_duration_title, R.string.tour_timer_duration_body, action = "timer.countdown"),
         SpotlightStep(listOf("timer.modes"), R.string.tour_timer_modes_title, R.string.tour_timer_modes_body),
         SpotlightStep(listOf("timer.presets"), R.string.tour_timer_presets_title, R.string.tour_timer_presets_body),
         SpotlightStep(listOf("timer.categories"), R.string.tour_timer_categories_title, R.string.tour_timer_categories_body),
@@ -370,12 +371,20 @@ private fun appTour() = SpotlightTour(
         ),
         // Settings
         SpotlightStep(
-            listOf("settings.countdown", "settings.categories"),
-            R.string.tour_settings_lists_title,
-            R.string.tour_settings_lists_body,
+            listOf("settings.timerOptions"),
+            R.string.tour_settings_timer_options_title,
+            R.string.tour_settings_timer_options_body,
             screen = AppTab.SETTINGS.name,
         ),
-        SpotlightStep(listOf("settings.appearance"), R.string.tour_settings_appearance_title, R.string.tour_settings_appearance_body),
+        SpotlightStep(listOf("settings.countdown", "settings.pomodoro"), R.string.tour_settings_modes_title, R.string.tour_settings_modes_body),
+        SpotlightStep(listOf("settings.categories"), R.string.tour_settings_categories_title, R.string.tour_settings_categories_body),
+        SpotlightStep(listOf("settings.tile"), R.string.tour_settings_tile_title, R.string.tour_settings_tile_body),
+        SpotlightStep(
+            listOf("settings.goal", "settings.reminders", "settings.milestones"),
+            R.string.tour_settings_goals_title,
+            R.string.tour_settings_goals_body,
+        ),
+        SpotlightStep(listOf("settings.appearance", "settings.language"), R.string.tour_settings_appearance_title, R.string.tour_settings_appearance_body),
         SpotlightStep(listOf("settings.data"), R.string.tour_settings_data_title, R.string.tour_settings_data_body),
     ),
 )

@@ -315,8 +315,9 @@ private fun SpotlightOverlay(controller: SpotlightController, tour: SpotlightTou
             delay(SCREEN_SWITCH_MILLIS + PEEK_MILLIS)
         }
         s.action?.let { name -> controller.actions[name]?.invoke() }
-        // Scroll the element into view if it's inside something scrollable and off screen.
-        s.targets.firstOrNull()?.let { key ->
+        // Scroll the element(s) into view if inside something scrollable and off screen: each in
+        // turn, so a step over several rows (a settings group) ends with all of them showing.
+        s.targets.forEach { key ->
             @OptIn(ExperimentalFoundationApi::class)
             runCatching { controller.bringIntoView[key]?.bringIntoView() }
         }

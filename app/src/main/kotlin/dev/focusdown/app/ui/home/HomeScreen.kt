@@ -127,6 +127,9 @@ import dev.focusdown.app.ui.components.ScreenTitle
 import android.text.format.DateFormat
 import java.util.Date
 import dev.focusdown.app.ui.components.spotlightTarget
+import dev.focusdown.app.ui.components.SpotlightAction
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.first
 import dev.focusdown.app.ui.components.HoldToConfirmButton
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.delay
@@ -153,6 +156,14 @@ fun HomeRoute(
     val pomodoroPresets by viewModel.pomodoroPresets.collectAsState()
     val settingsLoaded by viewModel.settingsLoaded.collectAsState()
     val askCategory by viewModel.askCategory.collectAsState()
+
+    // The tour's Timer steps after the mode switch (quick picks, Freehand, the test drive) are
+    // Countdown's, so it switches to Countdown and waits for the screen to follow.
+    SpotlightAction("timer.countdown") {
+        viewModel.setPomodoroMode(false)
+        viewModel.pomodoroMode.first { !it }
+        withFrameNanos { }
+    }
 
     // Until this screen's settings have loaded, its switches would show their defaults
     // (Timer rather than Pomodoro, overtime off…) and then jump; it's only a moment.
@@ -1617,7 +1628,7 @@ private val LocalPomodoroRound = compositionLocalOf<PomodoroState?> { null }
 
 @Composable
 private fun PomodoroModeSwitch(pomodoroOn: Boolean, onChange: (Boolean) -> Unit) {
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(260.dp)) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.width(260.dp).spotlightTarget("timer.pomodoro")) {
         listOf(false, true).forEachIndexed { index, pomodoro ->
             SegmentedButton(
                 selected = pomodoroOn == pomodoro,

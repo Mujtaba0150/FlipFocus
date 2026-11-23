@@ -9,11 +9,7 @@ import android.os.IBinder
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import android.net.Uri
-import android.util.Log
-import dev.focusdown.app.data.backup.BackupManager
 import dev.focusdown.app.data.dnd.DoNotDisturbController
-import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.data.local.AppDatabase
 import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.settings.SettingsRepository
@@ -65,7 +61,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val dndController = DoNotDisturbController(application)
     private val repository = SessionRepository(AppDatabase.getInstance(application))
     private val settingsRepository = SettingsRepository(application)
-    private val backupManager = BackupManager(application)
 
     private var serviceBinder: FocusForegroundService.LocalBinder? = null
     /** The binder once connected, for work that has to wait for the service's real state. */
@@ -137,9 +132,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         .flatMapLatest { it?.service?.goalReached ?: flowOf(false) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    /** Milestones the session that just finished reached, for the result dialog. */
-    @OptIn(ExperimentalCoroutinesApi::class)
     /** The running Pomodoro, `null` outside one. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val pomodoro: StateFlow<PomodoroState?> = connectedBinder
         .flatMapLatest { it?.service?.pomodoro?.state ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -197,6 +191,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         serviceBinder?.service?.endPomodoro()
     }
 
+    /** Milestones the session that just finished reached, for the result dialog. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     val milestonesReached: StateFlow<List<Milestone>> = connectedBinder
         .flatMapLatest { it?.service?.milestonesReached ?: flowOf(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -389,12 +385,6 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun runAutoBackup() {
-        val folder = settingsRepository.settings.first().autoBackupFolderUri ?: return
-        runCatching { backupManager.backupToFolder(Uri.parse(folder)) }
-            .onFailure { Log.w("HomeViewModel", "Auto-backup failed", it) }
-    }
-
     private fun startWithTarget(targetSeconds: Long) {
         startService(
             config = SessionConfig(
@@ -458,14 +448,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         serviceBinder?.service?.giveUp()
     }
 
-    /** Re-categorizes the session just shown in the completion dialog. */
+    private var categoryEdit: Job? = null
+    private var notesEdit: Job? = null
+
+    /** The id of the session the completion dialog is showing, once the service has saved it. */
+    private suspend fun completedSessionId(): Long =
+        connectedBinder.filterNotNull().first().service.savedSessionId.filterNotNull().first()
+
+    /**
+     * Re-categorizes the session just shown in the completion dialog. Waits for it to be saved,
+     * so a quick tap doesn't change the session before it; a newer pick replaces one still waiting.
+     */
     fun updateCompletedSessionCategory(category: SessionCategory) {
-        viewModelScope.launch { repository.updateLatestSessionCategory(category) }
+        categoryEdit?.cancel()
+        categoryEdit = viewModelScope.launch { repository.updateSessionCategory(completedSessionId(), category) }
     }
 
-    /** Saves optional notes against the session just shown in the completion dialog. */
+    /** Saves optional notes against the session just shown in the completion dialog, the same way. */
     fun updateCompletedSessionNotes(notes: String) {
-        viewModelScope.launch { repository.updateLatestSessionNotes(notes) }
+        notesEdit?.cancel()
+        notesEdit = viewModelScope.launch { repository.updateSessionNotes(completedSessionId(), notes) }
     }
 
     private fun serviceIntent(context: Context) = Intent(context, FocusForegroundService::class.java)

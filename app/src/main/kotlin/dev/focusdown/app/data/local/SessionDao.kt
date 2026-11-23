@@ -26,8 +26,6 @@ interface SessionDao {
     @Query("SELECT * FROM sessions WHERE id = :id")
     suspend fun getById(id: Long): SessionEntity?
 
-    @Query("SELECT * FROM sessions ORDER BY id DESC LIMIT 1")
-    suspend fun getMostRecent(): SessionEntity?
 
     /** Re-categorizes a past session — the "change what this counts as" edit. */
     @Query("UPDATE sessions SET categoryId = :categoryId WHERE id = :sessionId")

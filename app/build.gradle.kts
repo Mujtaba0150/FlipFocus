@@ -126,8 +126,6 @@ dependencies {
     // Full Material 3 colour schemes from a single seed colour (custom accent colours).
     // 2.0.0 is the last release built against Kotlin 2.0.20, matching this project.
     implementation("com.materialkolor:material-kolor:2.0.0")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    implementation("androidx.compose.ui:ui-tooling-preview")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")

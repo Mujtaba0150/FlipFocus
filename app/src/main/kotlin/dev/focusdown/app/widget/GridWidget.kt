@@ -35,15 +35,13 @@ import androidx.glance.layout.padding
 import androidx.glance.unit.ColorProvider
 import dev.focusdown.app.ui.stats.goalDotColor
 import com.materialkolor.dynamicColorScheme
-import dev.focusdown.app.data.local.AppDatabase
-import dev.focusdown.app.data.repository.SessionRepository
 import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.data.settings.GridLayout
-import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.data.settings.ThemeMode
 import dev.focusdown.app.domain.stats.HeatmapDay
 import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.ui.theme.toKolor
+import dev.focusdown.app.ui.theme.withBrighterPrimary
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
@@ -125,7 +123,7 @@ class GridWidget : GlanceAppWidget() {
             isDark = dark,
             isAmoled = dark && settings.pureBlack,
             style = settings.paletteStyle.toKolor(),
-        ).primary
+        ).let { if (dark) it else it.withBrighterPrimary() }.primary
         return when (settings.themeMode) {
             ThemeMode.SYSTEM -> DayNightColorProvider(day = color(false), night = color(true))
             ThemeMode.LIGHT -> color(false).let { DayNightColorProvider(day = it, night = it) }

@@ -63,7 +63,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
 import dev.focusdown.app.domain.stats.StatsCalculator
-import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures

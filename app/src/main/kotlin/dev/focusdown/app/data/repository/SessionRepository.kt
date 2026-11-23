@@ -115,20 +115,11 @@ class SessionRepository(private val database: AppDatabase) {
 
     suspend fun clearHistory() = sessionDao.deleteAll()
 
-    /**
-     * Re-categorizes whatever session was most recently recorded — used by the
-     * session-complete dialog, which is shown immediately after [recordSession].
-     */
-    suspend fun updateLatestSessionCategory(category: SessionCategory) {
-        val latest = sessionDao.getMostRecent() ?: return
-        sessionDao.updateCategory(latest.id, category.id)
-    }
+    /** Re-categorizes session [id], e.g. from the session-complete dialog. */
+    suspend fun updateSessionCategory(id: Long, category: SessionCategory) = sessionDao.updateCategory(id, category.id)
 
-    /** Same idea as [updateLatestSessionCategory], for the optional notes field. */
-    suspend fun updateLatestSessionNotes(notes: String) {
-        val latest = sessionDao.getMostRecent() ?: return
-        sessionDao.updateNotes(latest.id, notes)
-    }
+    /** Same idea as [updateSessionCategory], for the optional notes field. */
+    suspend fun updateSessionNotes(id: Long, notes: String) = sessionDao.updateNotes(id, notes)
 
     // ---- Backup support ----------------------------------------------------------------
 

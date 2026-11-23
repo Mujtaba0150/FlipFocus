@@ -1,6 +1,5 @@
 package dev.focusdown.app.ui.settings
 
-import dev.focusdown.app.domain.engine.PomodoroPlan
 import androidx.compose.material.icons.filled.Repeat
 import android.content.Context
 import android.content.Intent
@@ -44,7 +43,6 @@ import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreTime
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Restore
@@ -53,7 +51,6 @@ import androidx.compose.material.icons.filled.TableChart
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Wallpaper
-import androidx.compose.material.icons.outlined.DoNotDisturbOn
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.AlertDialog
@@ -83,10 +80,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import dev.focusdown.app.ui.theme.LocalRingSettings
 import dev.focusdown.app.data.settings.RingSettings
 import androidx.compose.material.icons.filled.Gradient
-import androidx.compose.material3.LocalContentColor
-import dev.focusdown.app.ui.components.RingStyleIcon
 import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material3.RadioButton
 import dev.focusdown.app.data.settings.AppLanguage
@@ -179,6 +173,7 @@ import dev.focusdown.app.ui.components.milestoneTitle
 import dev.focusdown.app.domain.stats.MilestoneKind
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.SettingsRemote
+import dev.focusdown.app.ui.theme.withBrighterPrimary
 import dev.focusdown.app.ui.theme.LocalSeedToColor
 
 private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
@@ -1325,7 +1320,7 @@ private fun PaletteStyleGrid(
                 isDark = dark,
                 isAmoled = false,
                 style = style.toKolorStyle(),
-            )
+            ).let { if (dark) it else it.withBrighterPrimary() } // the accent as the light theme makes it
             listOf(scheme.primary, scheme.secondary, scheme.tertiary)
         }
     }

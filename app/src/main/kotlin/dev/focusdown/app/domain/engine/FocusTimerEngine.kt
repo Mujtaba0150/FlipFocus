@@ -194,6 +194,10 @@ class FocusTimerEngine(
             }
         }
 
+        // The session starts when the phone first goes down, not when Start was tapped: a
+        // Pomodoro round can wait a long while for that flip after its break.
+        if (!resuming) sessionStartedAtMillis = nowMillis()
+
         if (config.noPauseEnabled) {
             runNoPauseLoop(config, category)
             return

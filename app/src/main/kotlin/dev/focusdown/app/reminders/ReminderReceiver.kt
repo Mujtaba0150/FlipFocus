@@ -40,7 +40,11 @@ class ReminderReceiver : BroadcastReceiver() {
             try {
                 val settings = SettingsRepository(app).settings.first()
                 val reminder = settings.reminders[kind]
-                if (reminder?.enabled == true) {
+                // During a session the daily reminder waits, and is checked once the session ends.
+                // A streak at risk can't wait: it goes out now, and is checked again after the
+                // session too, in case that session is given up.
+                val held = reminder?.enabled == true && FocusForegroundService.holdReminderIfSessionActive(kind)
+                if (reminder?.enabled == true && (!held || kind == ReminderKind.STREAK)) {
                     message(app, kind, reminder.condition)?.let { post(app, kind, it) }
                 }
                 ReminderScheduler.reschedule(app, settings.reminders)
@@ -62,7 +66,7 @@ class ReminderReceiver : BroadcastReceiver() {
             todaySeconds = summary.todaySeconds,
             goalSeconds = summary.todayGoalSeconds,
             streakDays = summary.currentStreakDays,
-            sessionActive = FocusForegroundService.sessionActive,
+            sessionActive = false, // held until the session ends: see onReceive
         )
     }
 

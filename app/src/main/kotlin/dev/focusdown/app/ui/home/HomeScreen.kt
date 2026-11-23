@@ -5,22 +5,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import dev.focusdown.app.ui.components.PomodoroPresetDialog
 import dev.focusdown.app.ui.components.PomodoroPresetSheet
 import dev.focusdown.app.ui.components.PomodoroTimeline
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
@@ -118,7 +103,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.focusdown.app.domain.model.SessionCategory
-import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.domain.engine.FocusTimerEngine
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.ui.components.FocusRing
@@ -468,7 +452,7 @@ internal fun SetupContent(
             ?: stringResource(R.string.ends_at_unknown)
     }
 
-    // Two rows of roughly equal width; presets are added/edited in Settings → Durations.
+    // Two rows of roughly equal width; presets are added/edited in Settings → Countdown.
     val splitIndex = (presetMinutes.size + 1) / 2
     val firstChipRow = presetMinutes.take(splitIndex)
     val secondChipRow = presetMinutes.drop(splitIndex)

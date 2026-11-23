@@ -47,6 +47,9 @@ import dev.focusdown.app.domain.model.SessionResult
 import dev.focusdown.app.domain.stats.Milestone
 import dev.focusdown.app.domain.stats.MilestoneCalculator
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import dev.focusdown.app.data.settings.ReminderKind
+import dev.focusdown.app.reminders.ReminderReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -118,6 +121,10 @@ class FocusForegroundService : LifecycleService() {
     /** Milestones the session that just finished reached (for the result dialog). */
     val milestonesReached: StateFlow<List<Milestone>> = mutableMilestones.asStateFlow()
 
+    private val mutableSavedSessionId = MutableStateFlow<Long?>(null)
+    /** The id the session that just finished was saved under, once it has been (for the result dialog's edits). */
+    val savedSessionId: StateFlow<Long?> = mutableSavedSessionId.asStateFlow()
+
     private val mutableGoalReached = MutableStateFlow(false)
     /** The session that just finished took its day past the daily goal (for the result dialog). */
     val goalReached: StateFlow<Boolean> = mutableGoalReached.asStateFlow()
@@ -126,6 +133,9 @@ class FocusForegroundService : LifecycleService() {
     private val screenOffReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = showOnLockScreenIfWanted()
     }
+    /** The finished session's save, for reminders held during it to wait for. */
+    private var lastSave: Job? = null
+
     /** So the "timer finished" alert fires once per session, even with overtime. */
     private var alertedForTarget = false
 
@@ -154,18 +164,18 @@ class FocusForegroundService : LifecycleService() {
         super.onDestroy()
     }
 
-    /**
-     * Opens [LockScreenActivity] behind the now-off screen, so the timer is there when the
-     * phone wakes. Only while the timer is running (not while waiting for the flip or paused),
-     * never for the onboarding test, and only with "Display over other apps" — the permission
-     * that lets an app open a screen from the background.
-     */
     /** Tells other apps the session finished, once it's saved (so today's total includes it). */
     private fun announceFinished(phase: TimerPhase.Completed) {
         lastBroadcastState = "finished"
         sendState("finished", phase)
     }
 
+    /**
+     * Opens [LockScreenActivity] behind the now-off screen, so the timer is there when the
+     * phone wakes. Only while the timer is running (not while waiting for the flip or paused),
+     * never for the onboarding test, and only with "Display over other apps" — the permission
+     * that lets an app open a screen from the background.
+     */
     private fun showOnLockScreenIfWanted() {
         if (!lockScreenEnabled || activeConfig?.practice == true) return
         if (!android.provider.Settings.canDrawOverlays(this)) return
@@ -299,7 +309,14 @@ class FocusForegroundService : LifecycleService() {
 
     private fun onPhaseChanged(phase: TimerPhase) {
         broadcastIfChanged(phase)
-        sessionActive = phase !is TimerPhase.Idle && phase !is TimerPhase.Completed && phase !is TimerPhase.Failed
+        // A Pomodoro counts as under way from its first round to its end, breaks included.
+        val active = (phase !is TimerPhase.Idle && phase !is TimerPhase.Completed && phase !is TimerPhase.Failed) ||
+            pomodoro.state.value != null
+        val heldReminders = synchronized(reminderLock) {
+            val ended = sessionActive && !active
+            sessionActive = active
+            if (ended) heldReminders.toList().also { heldReminders.clear() } else emptyList()
+        }
         val dndForSession = activeConfig?.dndEnabled == true
         when (phase) {
             is TimerPhase.Idle -> {
@@ -326,13 +343,16 @@ class FocusForegroundService : LifecycleService() {
                 if (target != null && phase.result.focusedSeconds >= target) alertTargetReached()
                 // The onboarding test drive is never saved (or backed up).
                 val config = activeConfig
+                mutableSavedSessionId.value = null
                 if (config != null && !config.practice) {
                     // One step after another: the goal and milestones are checked before the
-                    // session is saved, so it isn't counted twice.
-                    lifecycleScope.launch {
+                    // session is saved, so it isn't counted twice. Not the service's own scope:
+                    // dismissing the result stops the service, which mustn't cut the save or
+                    // the backup short.
+                    lastSave = saveScope.launch {
                         checkDailyGoal(phase.result.startedAtEpochMillis, phase.result.focusedSeconds)
                         checkMilestones(phase.result)
-                        repository.recordSession(phase.result)
+                        mutableSavedSessionId.value = repository.recordSession(phase.result)
                         announceFinished(phase)
                         runAutoBackup()
                     }
@@ -351,14 +371,32 @@ class FocusForegroundService : LifecycleService() {
                 startForeground(NOTIFICATION_ID, buildNotification(phase))
             }
         }
+
+        // Reminders that came due during the session go out now, checked against their
+        // conditions once the session just finished (if any) is saved.
+        if (heldReminders.isNotEmpty()) {
+            val save = lastSave
+            val appContext = applicationContext
+            saveScope.launch {
+                save?.join()
+                // One held from yesterday is no use once the session ends on a new day.
+                val today = LocalDate.now()
+                heldReminders.filter { (_, day) -> day == today }.forEach { (kind, _) ->
+                    appContext.sendBroadcast(
+                        Intent(appContext, ReminderReceiver::class.java)
+                            .setAction(ReminderReceiver.ACTION_REMIND)
+                            .putExtra(ReminderReceiver.EXTRA_KIND, kind.name),
+                    )
+                }
+            }
+        }
     }
 
     // ---- Daily goal ---------------------------------------------------------------------
 
     /**
      * Whether this session took its day from short of the daily goal to past it; if so, the
-     * result dialog says so and a notification goes up. Widget sessions waiting for a category
-     * already count toward the day.
+     * result dialog says so and a notification goes up.
      */
     private suspend fun checkDailyGoal(startedAtEpochMillis: Long, focusedSeconds: Long) {
         val zone = ZoneId.systemDefault()
@@ -501,7 +539,7 @@ class FocusForegroundService : LifecycleService() {
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(title)
             .setContentText(text)
-            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm) // placeholder until a custom app icon exists
+            .setSmallIcon(R.drawable.ic_tile) // the app's own icon, as on its other notifications
             .setContentIntent(openAppIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -559,13 +597,30 @@ class FocusForegroundService : LifecycleService() {
     }
 
     companion object {
-        /** A session is under way (reminders stay quiet then). */
+        /** A session is under way: a Pomodoro from its first round to its end, breaks included. */
         @Volatile
         var sessionActive = false
             private set
 
+        private val reminderLock = Any()
+        /** Reminders that came due during the session, and the day they did; sent once it ends, that same day. */
+        private val heldReminders = mutableMapOf<ReminderKind, LocalDate>()
+
+        /**
+         * Holds [kind] until the session under way ends, when it's checked against its condition
+         * then (a session given up, or one that didn't reach the goal, still gets it), unless the
+         * session runs past midnight: it's dropped then, being about a day that's over. `false`
+         * when no session is under way. The receiver still sends a streak at risk right away.
+         */
+        fun holdReminderIfSessionActive(kind: ReminderKind): Boolean = synchronized(reminderLock) {
+            if (sessionActive) heldReminders[kind] = LocalDate.now()
+            sessionActive
+        }
+
         /** Outlives the service, so a state sent as it stops still goes out. */
         private val broadcastScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        /** Outlives the service too, for saving a finished session and backing it up. */
+        private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         private const val TAG = "FocusService"
         private const val CHANNEL_ID = "focus_session"
         private const val NOTIFICATION_ID = 1001

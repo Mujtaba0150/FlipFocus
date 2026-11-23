@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.flow.first
 import dev.focusdown.app.ui.components.drawStillRing
 import dev.focusdown.app.ui.theme.toKolor
+import dev.focusdown.app.ui.theme.withBrighterPrimary
 import dev.focusdown.app.ui.theme.toPureBlack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +63,7 @@ fun widgetColors(context: Context, settings: AppSettings): ColorProviders {
                 isDark = dark,
                 isAmoled = pureBlack,
                 style = settings.paletteStyle.toKolor(),
-            )
+            ).let { if (dark) it else it.withBrighterPrimary() } // as the app's own light theme does
         }
         return if (pureBlack) base.toPureBlack() else base
     }

@@ -39,12 +39,8 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import dev.focusdown.app.R
-import dev.focusdown.app.data.local.AppDatabase
-import dev.focusdown.app.data.repository.SessionRepository
-import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.stats.StatsCalculator
 import dev.focusdown.app.domain.stats.StatsSummary
-import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.min

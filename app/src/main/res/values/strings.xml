@@ -336,7 +336,6 @@
     <string name="reset_appearance">Reset appearance</string>
     <string name="reset_appearance_body">Theme, accent, ring and grid go back to their defaults. Your data isn\'t affected.</string>
     <string name="tab_theme">Theme</string>
-    <string name="tab_colours">Colours</string>
     <string name="tab_ring">Ring</string>
     <string name="tab_accent">Accent</string>
     <string name="tab_grid">Grid</string>
@@ -571,7 +570,6 @@
     <string name="tile_label">Focus</string>
     <!-- Quick Settings tile subtitle: minutes, then category. -->
     <string name="tile_subtitle">%1$d min · %2$s</string>
-    <string name="tile_sheet_title">Start a session</string>
     <string name="tile_settings">Quick Settings tile</string>
     <string name="tile_settings_subtitle">What a tap on the tile starts</string>
     <string name="tile_settings_hint">Tap the tile to start this session. Long-press it to pick a different one first.</string>
@@ -625,10 +623,6 @@
     <string name="pomodoro_settings_subtitle">Session defaults and presets</string>
     <string name="pomodoro_settings_hint">Shown on the Timer screen once Pomodoro is switched on. Each round is saved as its own session.</string>
     <string name="pomodoro_rounds_title">Rounds</string>
-    <plurals name="minutes_count">
-        <item quantity="one">%d min</item>
-        <item quantity="other">%d mins</item>
-    </plurals>
     <string name="number_range">%1$d to %2$d</string>
     <string name="pomodoro_add_preset">Add preset</string>
     <string name="pomodoro_edit_preset">Edit preset</string>

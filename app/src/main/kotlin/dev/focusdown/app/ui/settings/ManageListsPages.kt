@@ -4,10 +4,6 @@ import dev.focusdown.app.ui.components.pomodoroDetails
 import dev.focusdown.app.ui.components.pomodoroLengths
 import dev.focusdown.app.ui.components.PomodoroTimeline
 import dev.focusdown.app.ui.components.PomodoroPresetDialog
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.res.pluralStringResource
 import dev.focusdown.app.data.settings.AppSettings
 import dev.focusdown.app.domain.engine.PomodoroPlan
 import androidx.compose.foundation.background
@@ -139,7 +135,7 @@ internal fun PomodoroPresetsPage(settings: AppSettings, viewModel: SettingsViewM
     }
 }
 
-// ---- Durations --------------------------------------------------------------------------
+// ---- Countdown --------------------------------------------------------------------------
 
 /** Add / edit / remove the quick-pick durations shown on the Timer screen. */
 @Composable

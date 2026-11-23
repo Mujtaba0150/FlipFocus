@@ -81,7 +81,7 @@ fun FaceDownOssTheme(
                         isDark = darkTheme,
                         isAmoled = pureBlack,
                         style = settings.paletteStyle.toKolor(),
-                    ).primary
+                    ).let { if (darkTheme) it else it.withBrighterPrimary() }.primary
                 }
             }
             convert
@@ -118,7 +118,7 @@ internal fun ColorScheme.toPureBlack(): ColorScheme = copy(
  * (orange becomes brown). Lift it a little and raise its chroma (a grey Monochrome accent stays grey),
  * keeping white text on it (about 3.9:1 against white at tone 54).
  */
-private fun ColorScheme.withBrighterPrimary(): ColorScheme {
+internal fun ColorScheme.withBrighterPrimary(): ColorScheme {
     val hct = Hct.fromInt(primary.toArgb())
     val lifted = Hct.from(hct.hue, hct.chroma * 1.4, 54.0)
     return copy(primary = Color(lifted.toInt()), onPrimary = Color.White)

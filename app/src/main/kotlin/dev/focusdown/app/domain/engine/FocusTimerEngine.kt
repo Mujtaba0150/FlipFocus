@@ -337,6 +337,7 @@ class FocusTimerEngine(
             focusedSeconds = elapsedSeconds,
             pickupCount = pickupCount,
             category = category,
+            endedAtEpochMillis = nowMillis(),
         )
         clearActiveRun()
         mutablePhase.value = TimerPhase.Completed(result)

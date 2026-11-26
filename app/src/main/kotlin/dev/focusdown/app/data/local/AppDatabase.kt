@@ -11,7 +11,7 @@ import dev.focusdown.app.widget.WidgetUpdates
 
 @Database(
     entities = [CategoryEntity::class, PresetEntity::class, SessionEntity::class, GoalDayEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,7 +38,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // Real migrations from version 2 on, so history survives upgrades. The
                     // destructive fallback only covers the pre-release v1 schema, which no
                     // install should still be on.
-                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .addCallback(SeedDefaultsCallback)
                     .build()
@@ -74,6 +74,14 @@ private val MIGRATION_2_3 = object : Migration(2, 3) {
 private val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS goal_days (date TEXT NOT NULL, goalSeconds INTEGER NOT NULL, PRIMARY KEY(date))")
+    }
+}
+
+/** v4 → v5: sessions keep when they ended, and which Pomodoro they were a round of. */
+private val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sessions ADD COLUMN endedAtEpochMillis INTEGER")
+        db.execSQL("ALTER TABLE sessions ADD COLUMN pomodoroId INTEGER")
     }
 }
 

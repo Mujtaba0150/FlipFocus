@@ -142,28 +142,32 @@ object StatsCalculator {
     }
 
     /**
-     * Focus seconds in each hour (0..23) of [day]. A session's focus is taken as running
-     * continuously from its start for its focused length — pauses aren't stored — and is
-     * split across every hour it covers, including into or out of [day] across midnight.
+     * Focus seconds in each hour (0..23) of [day], split across every hour a session covers,
+     * including into or out of [day] across midnight. A session with an end time spreads its
+     * focus evenly from start to end, so pauses stretch it out. Older ones have no end time;
+     * their focus is taken as running straight on from the start.
      */
     fun hourlyTotals(sessions: List<SessionRecord>, day: LocalDate, zone: ZoneId): List<Long> {
-        val totals = LongArray(24)
+        val totals = DoubleArray(24)
         val dayStart = day.atStartOfDay(zone).toInstant().epochSecond
         val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().epochSecond
         for (s in sessions) {
+            if (s.focusedSeconds <= 0) continue
             val start = s.startedAtEpochMillis / 1_000L
-            val end = start + s.focusedSeconds
+            val end = s.endedAtEpochMillis?.div(1_000L)?.takeIf { it > start } ?: (start + s.focusedSeconds)
+            // Focus per second of the session's span: 1 without pauses, less with them.
+            val density = s.focusedSeconds.toDouble() / (end - start)
             var t = maxOf(start, dayStart)
             val stop = minOf(end, dayEnd)
             while (t < stop) {
                 val hour = Instant.ofEpochSecond(t).atZone(zone).hour
                 val nextHour = Instant.ofEpochSecond(t).atZone(zone).withMinute(0).withSecond(0).withNano(0).plusHours(1).toEpochSecond()
                 val sliceEnd = minOf(nextHour, stop)
-                totals[hour] += sliceEnd - t
+                totals[hour] += (sliceEnd - t) * density
                 t = sliceEnd
             }
         }
-        return totals.toList()
+        return totals.map { Math.round(it) }
     }
 
     /** Totals for each day (1st..last) of the month starting [monthStart]. */

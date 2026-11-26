@@ -1,5 +1,8 @@
 package dev.focusdown.app.ui.stats
 
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.ExpandLess
+import dev.focusdown.app.ui.components.LocalToday
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -180,8 +183,9 @@ fun StatsRoute(
     // sessions and counted in the numbers — but it's never saved and vanishes when the tour ends.
     val preview = LocalSpotlight.current?.practicePreview
     val sessions = remember(savedSessions, preview) { if (preview != null) listOf(preview) + savedSessions else savedSessions }
-    val previewSummary = remember(sessions, preview, goals) {
-        preview?.let { StatsCalculator.calculate(sessions, LocalDate.now(), ZoneId.systemDefault(), goals) }
+    val today = LocalToday.current
+    val previewSummary = remember(sessions, preview, goals, today) {
+        preview?.let { StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goals) }
     }
     val summary = previewSummary ?: savedSummary
 
@@ -220,6 +224,7 @@ fun StatsRoute(
             onSessionClick = { editingId = it.id },
         )
     } else {
+        val entries = remember(sessions) { sessions.toEntries() }
         StatsOverview(
             modifier = modifier,
             summary = summary,
@@ -228,8 +233,8 @@ fun StatsRoute(
             sessions = sessions,
             scrollState = scrollState,
             anchors = anchors,
-            recent = sessions.take(RECENT_COUNT),
-            hasMore = sessions.size > RECENT_COUNT,
+            recent = entries.take(RECENT_COUNT),
+            hasMore = entries.size > RECENT_COUNT,
             onSeeAll = { showHistory = true },
             onSessionClick = { editingId = it.id },
         )
@@ -270,13 +275,13 @@ private fun StatsOverview(
     scrollState: ScrollState,
     /** Where each tour section starts, in scroll pixels. */
     anchors: MutableMap<String, Int>,
-    recent: List<SessionRecord>,
+    recent: List<SessionEntry>,
     hasMore: Boolean,
     onSeeAll: () -> Unit,
     onSessionClick: (SessionRecord) -> Unit,
 ) {
     // The insights follow the week the weekly snapshot is showing.
-    val today = remember { LocalDate.now() }
+    val today = LocalToday.current
     var periodName by rememberSaveable { mutableStateOf(StatsPeriod.WEEK.name) }
     val period = StatsPeriod.valueOf(periodName)
     var shownStartDay by rememberSaveable { mutableStateOf(StatsCalculator.periodStart(today, period).toEpochDay()) }
@@ -285,7 +290,7 @@ private fun StatsOverview(
     val periodSessions = remember(sessions, shownStart, period) {
         StatsCalculator.sessionsIn(sessions, shownStart, StatsCalculator.periodEnd(shownStart, period), zone)
     }
-    val periodSummary = remember(periodSessions) { StatsCalculator.calculate(periodSessions, today, zone) }
+    val periodSummary = remember(periodSessions, today) { StatsCalculator.calculate(periodSessions, today, zone) }
     // A day opened from the consistency grid, for the snapshot to jump to.
     var jumpTo by remember { mutableStateOf<LocalDate?>(null) }
     val scope = rememberCoroutineScope()
@@ -363,7 +368,7 @@ private fun StatsOverview(
                     icon = Icons.Filled.CalendarMonth,
                     value = formatDurationShort(summary.thisMonthSeconds),
                     label = stringResource(R.string.this_month),
-                    footnote = stringResource(R.string.daily_average, formatDurationShort(summary.thisMonthSeconds / LocalDate.now().dayOfMonth)),
+                    footnote = stringResource(R.string.daily_average, formatDurationShort(summary.thisMonthSeconds / today.dayOfMonth)),
                     container = MaterialTheme.colorScheme.tertiaryContainer,
                     content = MaterialTheme.colorScheme.onTertiaryContainer,
                 )
@@ -464,12 +469,12 @@ private fun StatsOverview(
                 )
             }
         } else {
-            recent.forEach { session ->
-                key(session.id) {
+            recent.forEach { entry ->
+                key(entry.key) {
                     // The newest session is part of the tour's "Recent sessions" highlight.
-                    val target = if (session.id == recent.first().id) Modifier.spotlightTarget("stats.recentFirst") else Modifier
+                    val target = if (entry.key == recent.first().key) Modifier.spotlightTarget("stats.recentFirst") else Modifier
                     Box(modifier = target) {
-                        SessionCard(session = session, onClick = { onSessionClick(session) })
+                        SessionEntryCard(entry, onSessionClick)
                     }
                 }
             }
@@ -583,7 +588,7 @@ private fun YearInPixels(
     selectedOutline: Color,
     onSelect: SquareTapped,
 ) {
-    val today = remember { LocalDate.now() }
+    val today = LocalToday.current
     val byDate = remember(weeks) { weeks.flatten().associateBy { it.date } }
     val months = remember(today) { (11 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) } }
     val canvas = remember { arrayOfNulls<LayoutCoordinates>(1) }
@@ -688,7 +693,7 @@ private fun MonthCalendars(
     selectedOutline: Color,
     onSelect: SquareTapped,
 ) {
-    val today = remember { LocalDate.now() }
+    val today = LocalToday.current
     val byDate = remember(weeks) { weeks.flatten().associateBy { it.date } }
     val months = remember(today) { (11 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) } }
     val monthGap = 10.dp
@@ -867,8 +872,11 @@ private fun monthLabelColumns(weeks: List<List<HeatmapDay>>, minGap: Int): Set<I
 /** Draws on top of a day's square (the goal mark): the day, and where its square is. */
 private typealias DecorateSquare = DrawScope.(HeatmapDay, Offset, Size) -> Unit
 
-/** The goal dot: the accent taken most of the way to black, so it shows on every square. */
-internal fun goalDotColor(accent: Color): Color = lerp(accent, Color.Black, 0.55f)
+/**
+ * The goal dot: the accent taken most of the way to black, so it shows on every square. A dark
+ * accent (as light themes have) goes further, to stand out as well as on a dark theme's lighter one.
+ */
+internal fun goalDotColor(accent: Color): Color = lerp(accent, Color.Black, if (accent.luminance() < 0.4f) 0.75f else 0.55f)
 
 /** A grid square was tapped: the day, the canvas it's drawn on, and its square in that canvas. */
 private typealias SquareTapped = (HeatmapDay, LayoutCoordinates, Rect) -> Unit
@@ -1197,7 +1205,7 @@ private fun PeriodSnapshot(
     onJumped: () -> Unit = {},
 ) {
     val report by rememberUpdatedState(onShown)
-    val today = remember { LocalDate.now() }
+    val today = LocalToday.current
     val current = StatsCalculator.periodStart(today, period)
     val count = dailyTotals.keys.minOrNull()
         ?.let { StatsCalculator.periodsBetween(it, today, period).coerceAtMost(maxPeriods(period)) }
@@ -1816,8 +1824,161 @@ fun categoryColor(category: SessionCategory?, scheme: ColorScheme): Color {
     return Color.hsl(hues[index % hues.size], saturation = 0.55f, lightness = if (dark) 0.68f else 0.42f)
 }
 
+/** A row of the session lists: one session, or a Pomodoro's rounds as one. */
+internal sealed interface SessionEntry {
+    val key: String
+
+    data class Single(val session: SessionRecord) : SessionEntry {
+        override val key get() = "s${session.id}"
+    }
+
+    /** [rounds] newest first, as the lists are. */
+    data class Pomodoro(val rounds: List<SessionRecord>) : SessionEntry {
+        override val key get() = "p${rounds.first().pomodoroId}"
+    }
+}
+
+/** Groups each Pomodoro's rounds (newest-first [this]) into one entry, where its newest round was. */
+internal fun List<SessionRecord>.toEntries(): List<SessionEntry> {
+    val byPomodoro = filter { it.pomodoroId != null }.groupBy { it.pomodoroId }
+    val seen = HashSet<Long>()
+    return mapNotNull { session ->
+        val id = session.pomodoroId
+        when {
+            id == null -> SessionEntry.Single(session)
+            !seen.add(id) -> null
+            else -> byPomodoro.getValue(id).let { if (it.size == 1) SessionEntry.Single(session) else SessionEntry.Pomodoro(it) }
+        }
+    }
+}
+
 @Composable
-private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
+private fun SessionEntryCard(entry: SessionEntry, onSessionClick: (SessionRecord) -> Unit) {
+    when (entry) {
+        is SessionEntry.Single -> SessionCard(session = entry.session, onClick = { onSessionClick(entry.session) })
+        is SessionEntry.Pomodoro -> PomodoroCard(entry.rounds, onSessionClick)
+    }
+}
+
+/**
+ * A Pomodoro's rounds as one card: total focus, rounds and pickups. A tap opens it to show each
+ * round, which opens for editing like any session.
+ */
+@Composable
+private fun PomodoroCard(rounds: List<SessionRecord>, onSessionClick: (SessionRecord) -> Unit) {
+    var expanded by rememberSaveable(rounds.first().pomodoroId) { mutableStateOf(false) }
+    val first = rounds.last()
+    val color = categoryColor(first.category, MaterialTheme.colorScheme)
+    val label = first.category.displayLabelOrUncategorized()
+    val started = Instant.ofEpochMilli(first.startedAtEpochMillis).atZone(ZoneId.systemDefault())
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Surface(
+            onClick = { expanded = !expanded },
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(shape = RoundedCornerShape(10.dp), color = color.copy(alpha = 0.16f)) {
+                    Text(
+                        label.uppercase(),
+                        modifier = Modifier
+                            .width(76.dp)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Black,
+                        fontStyle = FontStyle.Italic,
+                        color = color,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(modifier = Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            pluralStringResource(R.plurals.pomodoro_card_title, rounds.size, rounds.size),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Icon(
+                            if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            contentDescription = stringResource(if (expanded) R.string.pomodoro_card_hide_rounds else R.string.pomodoro_card_show_rounds),
+                            modifier = Modifier.size(20.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            stringResource(
+                                R.string.date_time,
+                                started.format(DateTimeFormatter.ofPattern("d MMM", currentLocale())),
+                                android.text.format.DateFormat.getTimeFormat(LocalContext.current)
+                                    .format(java.util.Date(first.startedAtEpochMillis)),
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            Icons.Filled.ArrowUpward,
+                            contentDescription = stringResource(R.string.pickups),
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            "${rounds.sumOf { it.pickupCount }}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(color.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        formatDurationShort(rounds.sumOf { it.focusedSeconds }),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Black,
+                        fontStyle = FontStyle.Italic,
+                        color = color,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+        if (expanded) {
+            // Oldest first, numbered as they were run; set in so they read as part of the card.
+            rounds.asReversed().forEachIndexed { index, round ->
+                Box(modifier = Modifier.padding(start = 24.dp)) {
+                    SessionCard(
+                        session = round,
+                        onClick = { onSessionClick(round) },
+                        title = stringResource(R.string.pomodoro_card_round, index + 1),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionCard(session: SessionRecord, onClick: () -> Unit, title: String? = null) {
     val color = categoryColor(session.category, MaterialTheme.colorScheme)
     val label = session.category.displayLabelOrUncategorized()
     val started = Instant.ofEpochMilli(session.startedAtEpochMillis).atZone(ZoneId.systemDefault())
@@ -1850,7 +2011,7 @@ private fun SessionCard(session: SessionRecord, onClick: () -> Unit) {
             Spacer(modifier = Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    session.notes?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: stringResource(R.string.session_title, label),
+                    title ?: session.notes?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() } ?: stringResource(R.string.session_title, label),
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1952,8 +2113,8 @@ private fun HistoryScreen(
                     )
                 }
             }
-            items(monthSessions, key = { it.id }) { session ->
-                SessionCard(session = session, onClick = { onSessionClick(session) })
+            items(monthSessions.toEntries(), key = { it.key }) { entry ->
+                SessionEntryCard(entry, onSessionClick)
             }
         }
     }

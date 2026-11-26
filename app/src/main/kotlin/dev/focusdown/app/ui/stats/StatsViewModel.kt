@@ -1,5 +1,6 @@
 package dev.focusdown.app.ui.stats
 
+import dev.focusdown.app.ui.components.todayFlow
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,8 +36,9 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     val goals: StateFlow<GoalDays> = GoalHistory(application).goalDays
         .stateIn(viewModelScope, SharingStarted.Eagerly, GoalDays.NONE)
 
-    val summary: StateFlow<StatsSummary> = combine(repository.sessions, goals) { sessions, goals ->
-        StatsCalculator.calculate(sessions, LocalDate.now(), ZoneId.systemDefault(), goals)
+    // Worked out again each new day too, so the streak and "today" move on at midnight.
+    val summary: StateFlow<StatsSummary> = combine(repository.sessions, goals, todayFlow(application)) { sessions, goals, today ->
+        StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goals)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, StatsSummary.EMPTY)

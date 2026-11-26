@@ -100,6 +100,14 @@ data class TileDefaults(
     val noPause: Boolean = false,
 )
 
+/** What a tap on the Pomodoro Quick Settings tile starts. */
+data class PomodoroTileDefaults(
+    val plan: PomodoroPlan = PomodoroPlan(),
+    val categoryId: String = "focus",
+    val dnd: Boolean = false,
+    val noPause: Boolean = false,
+)
+
 data class AppSettings(
     // Timer options
     val playSound: Boolean = true,
@@ -112,6 +120,7 @@ data class AppSettings(
     /** Show the running timer over the lock screen (needs "Display over other apps"). */
     val lockScreenEnabled: Boolean = false,
     val tile: TileDefaults = TileDefaults(),
+    val pomodoroTile: PomodoroTileDefaults = PomodoroTileDefaults(),
     val reminders: Map<ReminderKind, Reminder> = ReminderKind.entries.associateWith { Reminder.default(it) },
     /** Other apps (Tasker, KWGT…) may start sessions; see docs/automation.md. */
     val automationEnabled: Boolean = true,

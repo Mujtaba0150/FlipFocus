@@ -86,8 +86,8 @@ class SessionRepository(private val database: AppDatabase) {
         categoryDao.delete(id)
     }
 
-    /** Persists a completed session. Returns the new row id. */
-    suspend fun recordSession(result: SessionResult, notes: String? = null): Long =
+    /** Persists a completed session, a round of Pomodoro [pomodoroId] if given. Returns the new row id. */
+    suspend fun recordSession(result: SessionResult, pomodoroId: Long? = null, notes: String? = null): Long =
         sessionDao.insert(
             SessionEntity(
                 startedAtEpochMillis = result.startedAtEpochMillis,
@@ -95,6 +95,8 @@ class SessionRepository(private val database: AppDatabase) {
                 pickupCount = result.pickupCount,
                 categoryId = result.category.id,
                 notes = notes?.takeIf { it.isNotBlank() },
+                endedAtEpochMillis = result.endedAtEpochMillis.takeIf { it > 0 },
+                pomodoroId = pomodoroId,
             ),
         )
 
@@ -127,7 +129,7 @@ class SessionRepository(private val database: AppDatabase) {
         categories = categoryDao.getAll().map { it.toDomain() },
         presetMinutes = presetDao.getAll(),
         sessions = sessionDao.getAll().map {
-            BackupSession(it.startedAtEpochMillis, it.focusedSeconds, it.pickupCount, it.categoryId, it.notes)
+            BackupSession(it.startedAtEpochMillis, it.focusedSeconds, it.pickupCount, it.categoryId, it.notes, it.endedAtEpochMillis, it.pomodoroId)
         },
         goalDays = goalDayDao.getAll().map { BackupGoalDay(it.date, it.goalSeconds) },
     )
@@ -162,6 +164,8 @@ class SessionRepository(private val database: AppDatabase) {
                     pickupCount = it.pickupCount,
                     categoryId = it.categoryId?.takeIf { id -> id in knownCategoryIds },
                     notes = it.notes,
+                    endedAtEpochMillis = it.endedAtEpochMillis,
+                    pomodoroId = it.pomodoroId,
                 )
             }
         sessionDao.insertAll(toInsert)
@@ -177,6 +181,8 @@ class SessionRepository(private val database: AppDatabase) {
         pickupCount = pickupCount,
         category = categoryId?.let { categoriesById[it] },
         notes = notes,
+        endedAtEpochMillis = endedAtEpochMillis,
+        pomodoroId = pomodoroId,
     )
 
     private fun CategoryEntity.toDomain() = SessionCategory(id = id, label = label)
@@ -205,4 +211,7 @@ data class BackupSession(
     val pickupCount: Int,
     val categoryId: String?,
     val notes: String?,
+    /** Both `null` in older backups. */
+    val endedAtEpochMillis: Long? = null,
+    val pomodoroId: Long? = null,
 )

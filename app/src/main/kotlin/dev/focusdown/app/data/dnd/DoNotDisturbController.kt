@@ -33,9 +33,10 @@ class DoNotDisturbController(context: Context) {
      */
     fun enable() {
         if (!hasAccess()) return
-        if (filterBeforeEnabling == null) {
-            filterBeforeEnabling = notificationManager.currentInterruptionFilter
-        }
+        // Once per session: the service calls this on every tick, and turning DND off by hand
+        // mid-session should stick rather than be undone a second later.
+        if (filterBeforeEnabling != null) return
+        filterBeforeEnabling = notificationManager.currentInterruptionFilter
         notificationManager.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
     }
 

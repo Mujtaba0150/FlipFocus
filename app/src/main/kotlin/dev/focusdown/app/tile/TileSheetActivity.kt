@@ -1,5 +1,9 @@
 package dev.focusdown.app.tile
 
+import android.content.ComponentName
+import android.content.Intent
+import androidx.core.content.IntentCompat
+import dev.focusdown.app.MainActivity
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -35,6 +39,14 @@ class TileSheetActivity : AppCompatActivity() {
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Android sends a long-press on any of the app's tiles here. The sheet is the Countdown
+        // tile's; the Pomodoro tile's opens the app instead.
+        val tile = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_COMPONENT_NAME, ComponentName::class.java)
+        if (tile?.className == PomodoroTileService::class.java.name) {
+            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
         enableEdgeToEdge()
 
         val settingsRepository = SettingsRepository(this)

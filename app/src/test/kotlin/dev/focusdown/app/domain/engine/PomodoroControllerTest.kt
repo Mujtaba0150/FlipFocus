@@ -68,6 +68,29 @@ class PomodoroControllerTest {
     }
 
     @Test
+    fun `a break can be extended once`() = runTest {
+        val fake = Fake()
+        val pomodoro = controller(fake)
+        runCurrent()
+        pomodoro.start(plan)
+        runCurrent()
+        fake.phases.value = completed(60)
+        runCurrent()
+
+        advanceTimeBy(30_500) // halfway through the 1-minute break
+        pomodoro.extendBreak()
+        pomodoro.extendBreak() // the second does nothing
+        assertEquals(30 + PomodoroController.EXTEND_BREAK_SECONDS, pomodoro.state.value?.breakSecondsLeft)
+        assertEquals(true, pomodoro.state.value?.breakExtended)
+
+        advanceTimeBy((30L + PomodoroController.EXTEND_BREAK_SECONDS) * 1_000 - 1_000)
+        assertEquals(PomodoroStage.BREAK, pomodoro.state.value?.stage) // still on the extra time
+        advanceTimeBy(1_500)
+        assertEquals(2, pomodoro.state.value?.round)
+        assertEquals(false, pomodoro.state.value?.breakExtended) // the next break can be extended again
+    }
+
+    @Test
     fun `a failed round can be retried`() = runTest {
         val fake = Fake()
         val pomodoro = controller(fake)

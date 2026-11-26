@@ -41,4 +41,6 @@ data class SessionResult(
     val focusedSeconds: Long,
     val pickupCount: Int,
     val category: SessionCategory,
+    /** When it ended: its start plus focus, pauses and pickups. `0` when not known. */
+    val endedAtEpochMillis: Long = 0,
 )

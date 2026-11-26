@@ -43,14 +43,18 @@ class BackupManager(private val context: Context) {
         val labels = snapshot.categories.associate { it.id to it.label }
         val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
         val csv = buildString {
-            appendLine("started_at,duration_minutes,duration_seconds,pickups,category,notes")
+            appendLine("started_at,ended_at,duration_minutes,duration_seconds,pickups,category,pomodoro,notes")
             snapshot.sessions.forEach { s ->
                 val started = Instant.ofEpochMilli(s.startedAtEpochMillis).atZone(ZoneId.systemDefault()).format(formatter)
+                val ended = s.endedAtEpochMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(formatter) }
                 append(started).append(',')
+                append(ended.orEmpty()).append(',')
                 append("%.2f".format(s.focusedSeconds / 60.0)).append(',')
                 append(s.focusedSeconds).append(',')
                 append(s.pickupCount).append(',')
                 append(csvField(s.categoryId?.let { labels[it] ?: it }.orEmpty())).append(',')
+                // The Pomodoro's start time: rounds of the same one share it.
+                append(s.pomodoroId?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(formatter) }.orEmpty()).append(',')
                 appendLine(csvField(s.notes.orEmpty()))
             }
         }
@@ -82,6 +86,8 @@ class BackupManager(private val context: Context) {
             ?: error(context.getString(R.string.error_write_file))
     }
 
+    private fun JSONObject.optLongOrNull(name: String): Long? = if (isNull(name)) null else optLong(name)
+
     private fun csvField(value: String): String =
         if (value.any { it == ',' || it == '"' || it == '\n' }) "\"" + value.replace("\"", "\"\"") + "\"" else value
 
@@ -107,7 +113,9 @@ class BackupManager(private val context: Context) {
                             .put("focusedSeconds", s.focusedSeconds)
                             .put("pickups", s.pickupCount)
                             .put("categoryId", s.categoryId ?: JSONObject.NULL)
-                            .put("notes", s.notes ?: JSONObject.NULL),
+                            .put("notes", s.notes ?: JSONObject.NULL)
+                            .put("endedAt", s.endedAtEpochMillis ?: JSONObject.NULL)
+                            .put("pomodoroId", s.pomodoroId ?: JSONObject.NULL),
                     )
                 }
             },
@@ -136,6 +144,8 @@ class BackupManager(private val context: Context) {
                 pickupCount = it.optInt("pickups", 0),
                 categoryId = it.optStringOrNull("categoryId"),
                 notes = it.optStringOrNull("notes"),
+                endedAtEpochMillis = it.optLongOrNull("endedAt"),
+                pomodoroId = it.optLongOrNull("pomodoroId"),
             )
         }
         val goalDays = root.optJSONArray("goalDays").objects().mapNotNull {

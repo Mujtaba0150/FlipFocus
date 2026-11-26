@@ -138,6 +138,18 @@
             </intent-filter>
         </service>
 
+        <!-- A second tile: a tap starts the Pomodoro set in Settings. -->
+        <service
+            android:name=".tile.PomodoroTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_pomodoro"
+            android:label="@string/pomodoro"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Long-press on the tile: a sheet to pick this session's minutes, category and options. -->
         <activity
             android:name=".tile.TileSheetActivity"

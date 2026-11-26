@@ -1,5 +1,6 @@
 package dev.focusdown.app.ui.home
 
+import androidx.compose.runtime.LaunchedEffect
 import dev.focusdown.app.ui.components.pomodoroLengths
 import androidx.compose.material.icons.filled.ExpandMore
 import dev.focusdown.app.ui.components.PomodoroPresetDialog
@@ -140,6 +141,7 @@ fun HomeRoute(
     val pomodoroPresets by viewModel.pomodoroPresets.collectAsState()
     val settingsLoaded by viewModel.settingsLoaded.collectAsState()
     val askCategory by viewModel.askCategory.collectAsState()
+    val endConfirmationRequested by viewModel.endConfirmationRequested.collectAsState()
 
     // The tour's Timer steps after the mode switch (quick picks, Freehand, the test drive) are
     // Countdown's, so it switches to Countdown and waits for the screen to follow.
@@ -190,6 +192,9 @@ fun HomeRoute(
         onStartPomodoro = viewModel::startPomodoro,
         onAddPomodoroPreset = viewModel::addPomodoroPreset,
         onSkipBreak = viewModel::skipBreak,
+        onExtendBreak = viewModel::extendBreak,
+        endConfirmationRequested = endConfirmationRequested,
+        onEndConfirmationShown = viewModel::endConfirmationShown,
         onRetryRound = viewModel::retryRound,
         onEndPomodoro = viewModel::endPomodoro,
     )
@@ -272,6 +277,9 @@ private fun HomeScreen(
     onStartPomodoro: () -> Unit,
     onAddPomodoroPreset: (PomodoroPlan) -> Unit,
     onSkipBreak: () -> Unit,
+    onExtendBreak: () -> Unit,
+    endConfirmationRequested: Boolean,
+    onEndConfirmationShown: () -> Unit,
     onRetryRound: () -> Unit,
     onEndPomodoro: () -> Unit,
 ) {
@@ -308,7 +316,7 @@ private fun HomeScreen(
     // A Pomodoro's breaks and ends are its own; during a round the usual screens show, with
     // the round above them.
     val pomodoroScreen: (@Composable () -> Unit)? = when (pomodoro?.stage) {
-        PomodoroStage.BREAK -> { { BreakContent(pomodoro, onSkip = onSkipBreak, onEnd = onEndPomodoro) } }
+        PomodoroStage.BREAK -> { { BreakContent(pomodoro, onSkip = onSkipBreak, onExtend = onExtendBreak, onEnd = onEndPomodoro) } }
         PomodoroStage.ROUND_FAILED -> { { setupContent(); RoundFailedDialog(onRetry = onRetryRound, onEnd = onEndPomodoro) } }
         PomodoroStage.DONE -> { { setupContent(); PomodoroDoneDialog(pomodoro, goalReached, milestonesReached, onDismiss = onEndPomodoro) } }
         // Between a round finishing and its break starting.
@@ -330,6 +338,8 @@ private fun HomeScreen(
                     onResume = onResume,
                     onGiveUp = onGiveUp,
                     onEndSession = onEndSession,
+                    confirmRequested = endConfirmationRequested,
+                    onConfirmShown = onEndConfirmationShown,
                 )
             } else {
                 WaitingToStartContent(secondsLeft = phase.secondsLeft, untimed = phase.untimed, onCancel = onGiveUp)
@@ -341,6 +351,8 @@ private fun HomeScreen(
                 onResume = onResume,
                 onGiveUp = onGiveUp,
                 onEndSession = onEndSession,
+                confirmRequested = endConfirmationRequested,
+                onConfirmShown = onEndConfirmationShown,
             )
 
             is TimerPhase.GracePeriod -> SessionContent(
@@ -349,6 +361,8 @@ private fun HomeScreen(
                 onResume = onResume,
                 onGiveUp = onGiveUp,
                 onEndSession = onEndSession,
+                confirmRequested = endConfirmationRequested,
+                onConfirmShown = onEndConfirmationShown,
             )
 
             is TimerPhase.Paused -> SessionContent(
@@ -357,6 +371,8 @@ private fun HomeScreen(
                 onResume = onResume,
                 onGiveUp = onGiveUp,
                 onEndSession = onEndSession,
+                confirmRequested = endConfirmationRequested,
+                onConfirmShown = onEndConfirmationShown,
             )
 
             // The onboarding test drive has no result dialogs — the tour picks up from here.
@@ -1140,8 +1156,17 @@ private fun SessionContent(
     onEndSession: () -> Unit,
     /** On the lock screen, ending the session either way needs a held confirmation. */
     lockScreen: Boolean = false,
+    /** The notification's Give up / End was tapped: ask to confirm it, as the button here would. */
+    confirmRequested: Boolean = false,
+    onConfirmShown: () -> Unit = {},
 ) {
     var showGiveUpConfirmation by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(confirmRequested) {
+        if (confirmRequested) {
+            showGiveUpConfirmation = true
+            onConfirmShown()
+        }
+    }
     // Resuming doesn't carry the session's own numbers — keep showing the last known ones.
     var lastElapsed by remember { mutableStateOf(0L) }
     var lastTarget by remember { mutableStateOf<Long?>(null) }
@@ -1370,18 +1395,19 @@ private fun SessionContent(
             },
         )
     } else if (showGiveUpConfirmation) {
+        // Ending (past the target, or Freehand) is only asked about when it comes from the notification.
         AlertDialog(
             onDismissRequest = { showGiveUpConfirmation = false },
-            title = { Text(stringResource(R.string.give_up_title)) },
-            text = { Text(stringResource(R.string.give_up_body)) },
+            title = { Text(stringResource(if (canFail) R.string.give_up_title else R.string.end_session_title)) },
+            text = { Text(stringResource(if (canFail) R.string.give_up_body else R.string.end_session_body)) },
             confirmButton = {
                 TextButton(
                     onClick = {
                         showGiveUpConfirmation = false
-                        onGiveUp()
+                        if (canFail) onGiveUp() else onEndSession()
                     },
                 ) {
-                    Text(stringResource(R.string.give_up))
+                    Text(stringResource(if (canFail) R.string.give_up else R.string.end_session))
                 }
             },
             dismissButton = {
@@ -1691,7 +1717,7 @@ private fun RoundProgress(state: PomodoroState) {
 
 /** Between rounds: the break counting down, with the phone free to use. */
 @Composable
-private fun BreakContent(state: PomodoroState, onSkip: () -> Unit, onEnd: () -> Unit) {
+private fun BreakContent(state: PomodoroState, onSkip: () -> Unit, onExtend: () -> Unit, onEnd: () -> Unit) {
     val color = MaterialTheme.colorScheme.tertiary
     SessionLayout(
         portraitRingSize = 270.dp,
@@ -1726,6 +1752,14 @@ private fun BreakContent(state: PomodoroState, onSkip: () -> Unit, onEnd: () -> 
             RoundProgress(state)
         },
         actions = {
+          Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // For when something comes up: a quiet button, and only once per break.
+            if (!state.breakExtended) {
+                WithTooltip(tooltipText = stringResource(R.string.pomodoro_extend_break_tooltip)) {
+                    TextButton(onClick = onExtend) { Text(stringResource(R.string.pomodoro_extend_break)) }
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(modifier = Modifier.weight(1f)) {
                     BottomActionButton(
@@ -1746,6 +1780,7 @@ private fun BreakContent(state: PomodoroState, onSkip: () -> Unit, onEnd: () -> 
                     )
                 }
             }
+          }
         },
     )
 }

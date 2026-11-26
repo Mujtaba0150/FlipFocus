@@ -114,6 +114,8 @@ class FocusForegroundService : LifecycleService() {
     }
     /** The settings each round of the running Pomodoro starts with. */
     private var pomodoroConfig: SessionConfig? = null
+    /** When the current Pomodoro started; its rounds are saved under it. */
+    private var currentPomodoroId: Long = 0
 
     private var lockScreenEnabled = false
 
@@ -252,6 +254,17 @@ class FocusForegroundService : LifecycleService() {
         return repository.sessions.first().filter { it.startedAtEpochMillis in start until end }.sumOf { it.focusedSeconds }
     }
 
+    /** The notification's buttons. */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_PAUSE -> pause()
+            ACTION_RESUME -> resume()
+            ACTION_SKIP_BREAK -> skipBreak()
+            ACTION_EXTEND_BREAK -> extendBreak()
+        }
+        return super.onStartCommand(intent, flags, startId)
+    }
+
     override fun onBind(intent: Intent): IBinder {
         super.onBind(intent)
         return binder
@@ -274,6 +287,7 @@ class FocusForegroundService : LifecycleService() {
         activeCategory = category
         mutableGoalReached.value = false
         mutableMilestones.value = emptyList()
+        currentPomodoroId = System.currentTimeMillis()
         pomodoro.start(plan)
     }
 
@@ -290,6 +304,9 @@ class FocusForegroundService : LifecycleService() {
     }
 
     fun skipBreak() = pomodoro.skipBreak()
+
+    /** Five more minutes of break, once per break. */
+    fun extendBreak() = pomodoro.extendBreak()
 
     fun retryRound() = pomodoro.retryRound()
 
@@ -349,10 +366,11 @@ class FocusForegroundService : LifecycleService() {
                     // session is saved, so it isn't counted twice. Not the service's own scope:
                     // dismissing the result stops the service, which mustn't cut the save or
                     // the backup short.
+                    val pomodoroId = currentPomodoroId.takeIf { pomodoroConfig != null }
                     lastSave = saveScope.launch {
                         checkDailyGoal(phase.result.startedAtEpochMillis, phase.result.focusedSeconds)
                         checkMilestones(phase.result)
-                        mutableSavedSessionId.value = repository.recordSession(phase.result)
+                        mutableSavedSessionId.value = repository.recordSession(phase.result, pomodoroId)
                         announceFinished(phase)
                         runAutoBackup()
                     }
@@ -484,6 +502,8 @@ class FocusForegroundService : LifecycleService() {
         val text = getString(R.string.pomodoro_break_left, "%d:%02d".format(left / 60, left % 60), state.round + 1, state.plan.rounds)
         val notification = baseNotification(title, text)
             .setProgress(state.breakSeconds, state.breakSeconds - left, false)
+            .addAction(0, getString(R.string.pomodoro_skip_break), serviceAction(ACTION_SKIP_BREAK))
+            .apply { if (!state.breakExtended) addAction(0, getString(R.string.pomodoro_extend_break), serviceAction(ACTION_EXTEND_BREAK)) }
             .build()
         startForeground(NOTIFICATION_ID, notification)
     }
@@ -525,8 +545,42 @@ class FocusForegroundService : LifecycleService() {
         val title = pomodoro.state.value?.let { getString(R.string.pomodoro_round_title, it.round, it.plan.rounds, sessionTitle) } ?: sessionTitle
         val builder = baseNotification(title, text)
         progressOf(phase)?.let { builder.setProgress(100, it, false) }
+        addSessionActions(builder, phase)
         return builder.build()
     }
+
+    /**
+     * The lock screen's buttons: Pause or Resume, and Give up (End once it can't fail). Those two
+     * ask first there, so here they open the app on the same question.
+     */
+    private fun addSessionActions(builder: NotificationCompat.Builder, phase: TimerPhase) {
+        val canFail = when (phase) {
+            is TimerPhase.Running -> phase.canFail
+            is TimerPhase.GracePeriod -> true
+            is TimerPhase.Paused -> phase.canFail
+            is TimerPhase.WaitingToStart -> if (phase.isResuming) true else return
+            else -> return
+        }
+        when {
+            phase is TimerPhase.Paused -> builder.addAction(0, getString(R.string.resume), serviceAction(ACTION_RESUME))
+            phase is TimerPhase.WaitingToStart -> builder.addAction(0, getString(R.string.stay_paused), serviceAction(ACTION_PAUSE))
+            else -> builder.addAction(0, getString(R.string.pause), serviceAction(ACTION_PAUSE))
+        }
+        val confirm = PendingIntent.getActivity(
+            this,
+            REQUEST_CONFIRM_END,
+            WidgetLaunch.confirmEndIntent(this),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        builder.addAction(0, getString(if (canFail) R.string.give_up else R.string.end_session), confirm)
+    }
+
+    private fun serviceAction(action: String): PendingIntent = PendingIntent.getService(
+        this,
+        action.hashCode(),
+        Intent(this, FocusForegroundService::class.java).setAction(action),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
 
     private fun baseNotification(title: String, text: String): NotificationCompat.Builder {
         val openAppIntent = PendingIntent.getActivity(
@@ -627,5 +681,10 @@ class FocusForegroundService : LifecycleService() {
         private const val GOAL_CHANNEL_ID = "daily_goal"
         private const val GOAL_NOTIFICATION_ID = 1002
         private const val MAX_TONE_MILLIS = 6_000L
+        private const val ACTION_PAUSE = "dev.focusdown.app.service.PAUSE"
+        private const val ACTION_RESUME = "dev.focusdown.app.service.RESUME"
+        private const val ACTION_SKIP_BREAK = "dev.focusdown.app.service.SKIP_BREAK"
+        private const val ACTION_EXTEND_BREAK = "dev.focusdown.app.service.EXTEND_BREAK"
+        private const val REQUEST_CONFIRM_END = 1
     }
 }

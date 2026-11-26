@@ -1,10 +1,17 @@
 package dev.focusdown.app.ui.components
 
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.layout.Layout
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -79,14 +86,11 @@ fun PomodoroTimeline(
             }
         }
     }
-    val gap = 3.dp
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val total = segments.sumOf { it.minutes }.toFloat()
-        val usable = maxWidth - gap * (segments.size - 1)
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+    // Widths by weight rather than measured from the space (BoxWithConstraints), which a
+    // dropdown menu can't size: it asks its rows for their size first, and that crashed.
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             segments.forEach { segment ->
-                val width = usable * (segment.minutes / total)
-                Column(modifier = Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(modifier = Modifier.weight(segment.minutes.toFloat()), horizontalAlignment = Alignment.CenterHorizontally) {
                     val bar = @Composable {
                         Box(
                             modifier = Modifier
@@ -106,18 +110,38 @@ fun PomodoroTimeline(
                         bar()
                     }
                     // Only where it fits; a block too narrow for its number goes without.
-                    if (labels && width >= 20.dp) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            "${segment.minutes}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                        )
+                    if (labels) {
+                        IfWideEnough(minWidth = 20.dp) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    "${segment.minutes}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                     }
                 }
             }
+    }
+}
+
+/**
+ * Shows [content] only when the width on offer is at least [minWidth]; otherwise takes no
+ * space. A plain layout, so it can be measured inside menus (unlike BoxWithConstraints).
+ */
+@Composable
+private fun IfWideEnough(minWidth: Dp, content: @Composable () -> Unit) {
+    Layout(content = content) { measurables, constraints ->
+        if (constraints.maxWidth < minWidth.roundToPx()) return@Layout layout(0, 0) {}
+        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0)) }
+        val width = placeables.maxOfOrNull { it.width } ?: 0
+        val height = placeables.maxOfOrNull { it.height } ?: 0
+        layout(constraints.constrainWidth(width), height) {
+            placeables.forEach { it.place((constraints.constrainWidth(width) - it.width) / 2, 0) }
         }
     }
 }
@@ -211,7 +235,7 @@ fun PomodoroPresetRow(preset: PomodoroPlan, selected: Boolean, onClick: () -> Un
             PomodoroTimeline(preset, labels = false, barHeight = 6.dp)
         }
         Box(modifier = Modifier.width(48.dp), contentAlignment = Alignment.CenterEnd) {
-            if (selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.selected), tint = MaterialTheme.colorScheme.primary)
+            if (selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.swatch_selected), tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -308,4 +332,47 @@ fun PomodoroPresetDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+/** The presets in a dropdown: the closed field names the one in use, or "Custom". */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PomodoroPresetDropdown(presets: List<PomodoroPlan>, plan: PomodoroPlan?, onPick: (PomodoroPlan) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val current = presets.firstOrNull { it == plan }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = current?.let { pomodoroLengths(it) } ?: stringResource(R.string.widget_pomodoro_custom_plan),
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            supportingText = current?.let { { Text(pomodoroDetails(it)) } },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                .fillMaxWidth(),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            presets.forEach { preset ->
+                DropdownMenuItem(
+                    text = {
+                        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                            Text(pomodoroLengths(preset), style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                pomodoroDetails(preset),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            PomodoroTimeline(preset, labels = false, barHeight = 5.dp)
+                        }
+                    },
+                    onClick = {
+                        onPick(preset)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
 }

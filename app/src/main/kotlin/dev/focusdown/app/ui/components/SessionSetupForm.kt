@@ -1,5 +1,8 @@
 package dev.focusdown.app.ui.components
 
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import dev.focusdown.app.domain.engine.PomodoroPlan
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -105,6 +108,78 @@ fun SessionSetupForm(
         SectionLabel(stringResource(R.string.widget_timer_options))
         SettingsGroup {
             SwitchRow(Icons.Filled.MoreTime, stringResource(R.string.overtime), stringResource(R.string.overtime_subtitle), overtime, onCheckedChange = onOvertimeChange)
+            SwitchRow(Icons.Filled.DoNotDisturbOn, stringResource(R.string.do_not_disturb), stringResource(R.string.do_not_disturb_subtitle), dnd) { on ->
+                if (on && !hasDndAccess()) showDndAccess = true else onDndChange(on)
+            }
+            SwitchRow(Icons.Filled.PanTool, stringResource(R.string.no_pause_mode), stringResource(R.string.no_pause_mode_subtitle), noPause, onCheckedChange = onNoPauseChange)
+        }
+    }
+
+    if (showDndAccess) {
+        AlertDialog(
+            onDismissRequest = { showDndAccess = false },
+            title = { Text(stringResource(R.string.dnd_access_title)) },
+            text = { Text(stringResource(R.string.dnd_access_body)) },
+            confirmButton = {
+                TextButton(onClick = { showDndAccess = false; onOpenDndSettings() }) { Text(stringResource(R.string.open_settings)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDndAccess = false }) { Text(stringResource(R.string.not_now)) }
+            },
+        )
+    }
+}
+
+/**
+ * What the Pomodoro tile starts: a preset or any plan, category, and the Do Not Disturb /
+ * no-pause options. Each change is passed on as made; a plan only once all its fields are valid.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PomodoroSetupForm(
+    plan: PomodoroPlan,
+    categoryId: String,
+    dnd: Boolean,
+    noPause: Boolean,
+    presets: List<PomodoroPlan>,
+    categories: List<SessionCategory>,
+    hasDndAccess: () -> Boolean,
+    onOpenDndSettings: () -> Unit,
+    onPlanChange: (PomodoroPlan) -> Unit,
+    onCategoryChange: (String) -> Unit,
+    onDndChange: (Boolean) -> Unit,
+    onNoPauseChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val input = remember { PomodoroPlanInput(plan) }
+    val typed = input.plan
+    val change by rememberUpdatedState(onPlanChange)
+    LaunchedEffect(typed) { if (typed != null && typed != plan) change(typed) }
+    var showDndAccess by remember { mutableStateOf(false) }
+    val chipColors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+
+    Column(modifier = modifier) {
+        SectionLabel(stringResource(R.string.pomodoro_presets))
+        PomodoroPresetDropdown(presets, typed, onPick = input::set)
+
+        SectionLabel(stringResource(R.string.widget_pomodoro_custom))
+        PomodoroPlanFields(input)
+
+        SectionLabel(stringResource(R.string.category))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            categories.forEach { category ->
+                FilterChip(
+                    selected = category.id == categoryId,
+                    onClick = { onCategoryChange(category.id) },
+                    label = { Text(category.displayLabel()) },
+                    colors = chipColors,
+                    border = null,
+                )
+            }
+        }
+
+        SectionLabel(stringResource(R.string.widget_timer_options))
+        SettingsGroup {
             SwitchRow(Icons.Filled.DoNotDisturbOn, stringResource(R.string.do_not_disturb), stringResource(R.string.do_not_disturb_subtitle), dnd) { on ->
                 if (on && !hasDndAccess()) showDndAccess = true else onDndChange(on)
             }

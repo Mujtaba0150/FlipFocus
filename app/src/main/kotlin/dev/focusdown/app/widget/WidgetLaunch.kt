@@ -1,5 +1,6 @@
 package dev.focusdown.app.widget
 
+import dev.focusdown.app.data.settings.PomodoroTileDefaults
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -35,7 +36,11 @@ sealed interface WidgetLaunch {
         val noPause: Boolean,
     ) : WidgetLaunch
 
+    /** The session notification's Give up / End: open the Timer screen asking to confirm it. */
+    data object ConfirmEnd : WidgetLaunch
+
     companion object {
+        private const val ACTION_CONFIRM_END = "dev.focusdown.app.CONFIRM_END"
         private const val ACTION_START_POMODORO = "dev.focusdown.app.widget.START_POMODORO"
         private const val EXTRA_FOCUS = "focus_minutes"
         private const val EXTRA_SHORT_BREAK = "short_break_minutes"
@@ -52,6 +57,7 @@ sealed interface WidgetLaunch {
         private const val EXTRA_CATEGORY = "category"
 
         fun from(intent: Intent): WidgetLaunch? = when (intent.action) {
+            ACTION_CONFIRM_END -> ConfirmEnd
             ACTION_OPEN_STATS -> OpenStats
             ACTION_OPEN_STATS_GRID -> OpenStatsGrid
             ACTION_START_TIMER -> intent.getIntExtra(EXTRA_MINUTES, 0).takeIf { it > 0 }?.let { minutes ->
@@ -81,6 +87,22 @@ sealed interface WidgetLaunch {
             }
             else -> null
         }
+
+        /** The Pomodoro Quick Settings tile: as the Pomodoro widget, with the tile's own setup. */
+        fun startPomodoroTileIntent(context: Context, tile: PomodoroTileDefaults): Intent =
+            appIntent(context)
+                .setAction(ACTION_START_POMODORO)
+                .setData(Uri.parse("facedown://tile/pomodoro"))
+                .putExtra(EXTRA_FOCUS, tile.plan.focusMinutes)
+                .putExtra(EXTRA_SHORT_BREAK, tile.plan.shortBreakMinutes)
+                .putExtra(EXTRA_LONG_BREAK, tile.plan.longBreakMinutes)
+                .putExtra(EXTRA_LONG_EVERY, tile.plan.longBreakEvery)
+                .putExtra(EXTRA_ROUNDS, tile.plan.rounds)
+                .putExtra(EXTRA_CATEGORY, tile.categoryId)
+                .putExtra(EXTRA_DND, tile.dnd)
+                .putExtra(EXTRA_NO_PAUSE, tile.noPause)
+
+        fun confirmEndIntent(context: Context): Intent = appIntent(context).setAction(ACTION_CONFIRM_END)
 
         fun openStatsIntent(context: Context): Intent = appIntent(context).setAction(ACTION_OPEN_STATS)
 

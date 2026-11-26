@@ -91,6 +91,18 @@ class SettingsRepository(context: Context) {
                 dnd = this[Keys.TILE_DND] ?: defaults.tile.dnd,
                 noPause = this[Keys.TILE_NO_PAUSE] ?: defaults.tile.noPause,
             ),
+            pomodoroTile = PomodoroTileDefaults(
+                plan = PomodoroPlan(
+                    focusMinutes = this[Keys.POMODORO_TILE_FOCUS] ?: defaults.pomodoroTile.plan.focusMinutes,
+                    shortBreakMinutes = this[Keys.POMODORO_TILE_SHORT_BREAK] ?: defaults.pomodoroTile.plan.shortBreakMinutes,
+                    longBreakMinutes = this[Keys.POMODORO_TILE_LONG_BREAK] ?: defaults.pomodoroTile.plan.longBreakMinutes,
+                    longBreakEvery = this[Keys.POMODORO_TILE_LONG_EVERY] ?: defaults.pomodoroTile.plan.longBreakEvery,
+                    rounds = this[Keys.POMODORO_TILE_ROUNDS] ?: defaults.pomodoroTile.plan.rounds,
+                ),
+                categoryId = this[Keys.POMODORO_TILE_CATEGORY] ?: defaults.pomodoroTile.categoryId,
+                dnd = this[Keys.POMODORO_TILE_DND] ?: defaults.pomodoroTile.dnd,
+                noPause = this[Keys.POMODORO_TILE_NO_PAUSE] ?: defaults.pomodoroTile.noPause,
+            ),
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
             gridLayout = enumOrDefault(this[Keys.GRID_LAYOUT], defaults.gridLayout),
             markMonthStarts = this[Keys.MARK_MONTH_STARTS] ?: defaults.markMonthStarts,
@@ -146,6 +158,14 @@ class SettingsRepository(context: Context) {
         this[Keys.TILE_OVERTIME] = s.tile.overtime
         this[Keys.TILE_DND] = s.tile.dnd
         this[Keys.TILE_NO_PAUSE] = s.tile.noPause
+        this[Keys.POMODORO_TILE_FOCUS] = s.pomodoroTile.plan.focusMinutes
+        this[Keys.POMODORO_TILE_SHORT_BREAK] = s.pomodoroTile.plan.shortBreakMinutes
+        this[Keys.POMODORO_TILE_LONG_BREAK] = s.pomodoroTile.plan.longBreakMinutes
+        this[Keys.POMODORO_TILE_LONG_EVERY] = s.pomodoroTile.plan.longBreakEvery
+        this[Keys.POMODORO_TILE_ROUNDS] = s.pomodoroTile.plan.rounds
+        this[Keys.POMODORO_TILE_CATEGORY] = s.pomodoroTile.categoryId
+        this[Keys.POMODORO_TILE_DND] = s.pomodoroTile.dnd
+        this[Keys.POMODORO_TILE_NO_PAUSE] = s.pomodoroTile.noPause
         this[Keys.THEME_MODE] = s.themeMode.name
         this[Keys.GRID_LAYOUT] = s.gridLayout.name
         this[Keys.MARK_MONTH_STARTS] = s.markMonthStarts
@@ -203,6 +223,14 @@ class SettingsRepository(context: Context) {
         val TILE_OVERTIME = booleanPreferencesKey("tile_overtime")
         val TILE_DND = booleanPreferencesKey("tile_dnd")
         val TILE_NO_PAUSE = booleanPreferencesKey("tile_no_pause")
+        val POMODORO_TILE_FOCUS = intPreferencesKey("pomodoro_tile_focus_minutes")
+        val POMODORO_TILE_SHORT_BREAK = intPreferencesKey("pomodoro_tile_short_break_minutes")
+        val POMODORO_TILE_LONG_BREAK = intPreferencesKey("pomodoro_tile_long_break_minutes")
+        val POMODORO_TILE_LONG_EVERY = intPreferencesKey("pomodoro_tile_long_break_every")
+        val POMODORO_TILE_ROUNDS = intPreferencesKey("pomodoro_tile_rounds")
+        val POMODORO_TILE_CATEGORY = stringPreferencesKey("pomodoro_tile_category")
+        val POMODORO_TILE_DND = booleanPreferencesKey("pomodoro_tile_dnd")
+        val POMODORO_TILE_NO_PAUSE = booleanPreferencesKey("pomodoro_tile_no_pause")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val GRID_LAYOUT = stringPreferencesKey("grid_layout")
         val MARK_MONTH_STARTS = booleanPreferencesKey("mark_month_starts")

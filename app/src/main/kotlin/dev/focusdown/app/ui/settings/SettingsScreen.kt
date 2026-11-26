@@ -1,5 +1,10 @@
 package dev.focusdown.app.ui.settings
 
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import dev.focusdown.app.data.settings.PomodoroTileDefaults
+import dev.focusdown.app.ui.components.PomodoroSetupForm
 import androidx.compose.material.icons.filled.Repeat
 import android.content.Context
 import android.content.Intent
@@ -721,16 +726,47 @@ private fun TilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack
     val tile = settings.tile
     val save = { change: (TileDefaults) -> TileDefaults -> viewModel.update { it.copy(tile = change(it.tile)) } }
 
+    // Two tiles, Countdown and Pomodoro, switched between as on the Timer screen.
+    var pomodoroTile by rememberSaveable { mutableStateOf(false) }
     Column {
         SubPageHeader(stringResource(R.string.tile_settings), subtitle = null, onBack = onBack)
         Spacer(modifier = Modifier.height(8.dp))
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            listOf(false, true).forEachIndexed { index, pomodoro ->
+                SegmentedButton(
+                    selected = pomodoroTile == pomodoro,
+                    onClick = { pomodoroTile = pomodoro },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                ) {
+                    Text(stringResource(if (pomodoro) R.string.pomodoro else R.string.mode_timer))
+                }
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
-            stringResource(R.string.tile_settings_hint),
+            stringResource(if (pomodoroTile) R.string.pomodoro_tile_hint else R.string.tile_settings_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 4.dp),
         )
-        SessionSetupForm(
+        if (pomodoroTile) {
+            val pomodoro = settings.pomodoroTile
+            val savePomodoro = { change: (PomodoroTileDefaults) -> PomodoroTileDefaults -> viewModel.update { it.copy(pomodoroTile = change(it.pomodoroTile)) } }
+            PomodoroSetupForm(
+                plan = pomodoro.plan,
+                categoryId = pomodoro.categoryId,
+                dnd = pomodoro.dnd && viewModel.hasDndAccess(),
+                noPause = pomodoro.noPause,
+                presets = settings.pomodoroPresets,
+                categories = categories,
+                hasDndAccess = viewModel::hasDndAccess,
+                onOpenDndSettings = { context.startActivity(viewModel.dndAccessSettingsIntent()) },
+                onPlanChange = { plan -> savePomodoro { it.copy(plan = plan) } },
+                onCategoryChange = { id -> savePomodoro { it.copy(categoryId = id) } },
+                onDndChange = { on -> savePomodoro { it.copy(dnd = on) } },
+                onNoPauseChange = { on -> savePomodoro { it.copy(noPause = on) } },
+            )
+        } else SessionSetupForm(
             minutes = tile.minutes,
             categoryId = tile.categoryId,
             overtime = tile.overtime,
@@ -1227,7 +1263,7 @@ private fun ThemeModeTile(
                         .background(accent),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.selected), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.swatch_selected), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -1460,7 +1496,9 @@ private fun ColorSwatch(color: Color, selected: Boolean, enabled: Boolean, onCli
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        if (selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.selected), tint = Color.Black.copy(alpha = 0.7f))
+        // Dark on light swatches, light on dark ones, so it shows on every colour.
+        val checkColor = if (color.luminance() > 0.4f) Color.Black.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.9f)
+        if (selected) Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.swatch_selected), tint = checkColor)
     }
 }
 

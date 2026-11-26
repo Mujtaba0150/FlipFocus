@@ -1,5 +1,6 @@
 package dev.focusdown.app.widget
 
+import dev.focusdown.app.ui.components.PomodoroPresetDropdown
 import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
@@ -192,7 +193,7 @@ private fun ConfigScreen(
 
         SectionLabel(stringResource(R.string.pomodoro_presets))
         // Picking one fills the fields below; it shows as "Custom" once a field is changed.
-        PresetDropdown(presets, plan, onPick = input::set)
+        PomodoroPresetDropdown(presets, plan, onPick = input::set)
 
         SectionLabel(stringResource(R.string.widget_pomodoro_custom))
         PomodoroPlanFields(input)
@@ -235,48 +236,5 @@ private fun ConfigScreen(
                 TextButton(onClick = { showDndAccess = false }) { Text(stringResource(R.string.not_now)) }
             },
         )
-    }
-}
-
-/** The presets in a dropdown: the closed field names the one in use, or "Custom". */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PresetDropdown(presets: List<PomodoroPlan>, plan: PomodoroPlan?, onPick: (PomodoroPlan) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    val current = presets.firstOrNull { it == plan }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-        OutlinedTextField(
-            value = current?.let { pomodoroLengths(it) } ?: stringResource(R.string.widget_pomodoro_custom_plan),
-            onValueChange = {},
-            readOnly = true,
-            singleLine = true,
-            supportingText = current?.let { { Text(pomodoroDetails(it)) } },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth(),
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            presets.forEach { preset ->
-                DropdownMenuItem(
-                    text = {
-                        Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                            Text(pomodoroLengths(preset), style = MaterialTheme.typography.titleSmall)
-                            Text(
-                                pomodoroDetails(preset),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
-                            PomodoroTimeline(preset, labels = false, barHeight = 5.dp)
-                        }
-                    },
-                    onClick = {
-                        onPick(preset)
-                        expanded = false
-                    },
-                )
-            }
-        }
     }
 }

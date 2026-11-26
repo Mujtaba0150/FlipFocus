@@ -1,5 +1,9 @@
 package dev.focusdown.app
 
+import androidx.compose.runtime.CompositionLocalProvider
+import java.time.LocalDate
+import dev.focusdown.app.ui.components.todayFlow
+import dev.focusdown.app.ui.components.LocalToday
 import android.app.UiModeManager
 import android.content.Intent
 import android.content.res.Configuration
@@ -103,7 +107,9 @@ class MainActivity : AppCompatActivity() {
             // Wait for the stored settings (a few ms) rather than flashing the default theme.
             settings?.let { loaded ->
                 LaunchedEffect(loaded.themeMode) { tellSystemThemeMode(loaded.themeMode) }
+                val today by remember { todayFlow(this) }.collectAsState(initial = LocalDate.now())
                 FaceDownOssTheme(settings = loaded) {
+                  CompositionLocalProvider(LocalToday provides today) {
                     if (loaded.onboardingCompleted) {
                         val spotlight = remember {
                             SpotlightController { id ->
@@ -129,6 +135,7 @@ class MainActivity : AppCompatActivity() {
                             },
                         )
                     }
+                  }
                 }
             }
         }
@@ -191,6 +198,10 @@ private fun AppScaffold(widgetLaunch: WidgetLaunch?, onLaunchHandled: () -> Unit
             is WidgetLaunch.StartTimer -> {
                 selectedTab = AppTab.TIMER
                 homeViewModel.startWidgetSession(widgetLaunch.minutes, widgetLaunch.overtime, widgetLaunch.dnd, widgetLaunch.noPause, widgetLaunch.categoryId)
+            }
+            WidgetLaunch.ConfirmEnd -> {
+                selectedTab = AppTab.TIMER
+                homeViewModel.requestEndConfirmation()
             }
             is WidgetLaunch.StartPomodoro -> {
                 selectedTab = AppTab.TIMER

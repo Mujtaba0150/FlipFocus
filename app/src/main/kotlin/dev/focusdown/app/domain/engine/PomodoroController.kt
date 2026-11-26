@@ -55,6 +55,8 @@ data class PomodoroState(
     val breakSecondsLeft: Int = 0,
     val breakSeconds: Int = 0,
     val longBreak: Boolean = false,
+    /** This break has had its one extension ([PomodoroController.extendBreak]). */
+    val breakExtended: Boolean = false,
 )
 
 /**
@@ -95,6 +97,20 @@ class PomodoroController(
         if (mutableState.value?.stage != PomodoroStage.BREAK) return
         breakJob?.cancel()
         nextRound()
+    }
+
+    /**
+     * Makes the break under way [EXTEND_BREAK_SECONDS] longer: for when something comes up.
+     * Once per break.
+     */
+    fun extendBreak() {
+        val current = mutableState.value ?: return
+        if (current.stage != PomodoroStage.BREAK || current.breakExtended) return
+        mutableState.value = current.copy(
+            breakSecondsLeft = current.breakSecondsLeft + EXTEND_BREAK_SECONDS,
+            breakSeconds = current.breakSeconds + EXTEND_BREAK_SECONDS,
+            breakExtended = true,
+        )
     }
 
     /** After a failed round: the same round again, waiting for the flip. */
@@ -140,14 +156,22 @@ class PomodoroController(
     private fun startBreak(after: PomodoroState) {
         val long = after.plan.longBreakAfter(after.round)
         val seconds = (if (long) after.plan.longBreakMinutes else after.plan.shortBreakMinutes) * 60
-        mutableState.value = after.copy(stage = PomodoroStage.BREAK, breakSeconds = seconds, breakSecondsLeft = seconds, longBreak = long)
+        mutableState.value = after.copy(
+            stage = PomodoroStage.BREAK,
+            breakSeconds = seconds,
+            breakSecondsLeft = seconds,
+            longBreak = long,
+            breakExtended = false,
+        )
         breakJob?.cancel()
         breakJob = scope.launch {
-            var left = seconds
-            while (left > 0) {
+            // Reads the time left from the state each tick, so an extension carries straight on.
+            while (true) {
                 delay(tickMillis)
-                left -= 1
-                mutableState.value = mutableState.value?.copy(breakSecondsLeft = left) ?: return@launch
+                val current = mutableState.value ?: return@launch
+                val left = current.breakSecondsLeft - 1
+                mutableState.value = current.copy(breakSecondsLeft = left)
+                if (left <= 0) break
             }
             onBreakOver()
             nextRound()
@@ -156,7 +180,12 @@ class PomodoroController(
 
     private fun nextRound() {
         val current = mutableState.value ?: return
-        mutableState.value = current.copy(round = current.round + 1, stage = PomodoroStage.FOCUS, breakSecondsLeft = 0)
+        mutableState.value = current.copy(round = current.round + 1, stage = PomodoroStage.FOCUS, breakSecondsLeft = 0, breakExtended = false)
         startRound(true)
+    }
+
+    companion object {
+        /** How much [extendBreak] adds. */
+        const val EXTEND_BREAK_SECONDS = 5 * 60
     }
 }

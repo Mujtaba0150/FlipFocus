@@ -112,6 +112,18 @@ class StatsCalculatorTest {
     }
 
     @Test
+    fun `hourly totals spread a session with an end time over its whole span`() {
+        // 30 minutes of focus from 9:00, paused long enough that it ended at 11:00.
+        val paused = sessionAt(today, 9, 0, 30).let {
+            it.copy(endedAtEpochMillis = it.startedAtEpochMillis + 2 * 60 * 60 * 1000L)
+        }
+        val hours = StatsCalculator.hourlyTotals(listOf(paused), today, zone)
+        assertEquals(15L * 60, hours[9])
+        assertEquals(15L * 60, hours[10])
+        assertEquals(30L * 60, hours.sum())
+    }
+
+    @Test
     fun `hourly totals only count the selected day's part of a session crossing midnight`() {
         val crossing = sessionAt(today.minusDays(1), 23, 30, 60) // 23:30–00:30
         assertEquals(30L * 60, StatsCalculator.hourlyTotals(listOf(crossing), today, zone)[0])

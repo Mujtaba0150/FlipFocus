@@ -105,7 +105,8 @@ class TimerWidgetConfigActivity : AppCompatActivity() {
             FaceDownOssTheme(settings = loaded) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     initial?.let { start ->
-                        ConfigScreen(
+                        // Once the categories are in, so the Category row doesn't pop in after.
+                        if (categories.isNotEmpty()) ConfigScreen(
                             initial = start,
                             presets = presets,
                             categories = categories,
@@ -148,7 +149,7 @@ private fun ConfigScreen(
     var overtime by remember { mutableStateOf(initial.overtime) }
     var dnd by remember { mutableStateOf(initial.dnd) }
     var noPause by remember { mutableStateOf(initial.noPause) }
-    var categoryId by remember(categories) { mutableStateOf(categories.widgetSelection(initial.categoryId)) }
+    var categoryId by remember { mutableStateOf(categories.widgetSelection(initial.categoryId)) }
     var showDndAccess by remember { mutableStateOf(false) }
     val minutes = minutesText.toIntOrNull()?.takeIf { it > 0 }
 

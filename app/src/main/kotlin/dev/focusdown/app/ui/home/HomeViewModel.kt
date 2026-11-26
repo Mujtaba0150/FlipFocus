@@ -1,5 +1,6 @@
 package dev.focusdown.app.ui.home
 
+import dev.focusdown.app.ui.components.todayFlow
 import android.app.Application
 import android.content.ComponentName
 import android.content.Context
@@ -183,6 +184,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         serviceBinder?.service?.skipBreak()
     }
 
+    fun extendBreak() {
+        serviceBinder?.service?.extendBreak()
+    }
+
+    private val mutableEndConfirmation = MutableStateFlow(false)
+    /** The notification's Give up / End was tapped: the session screen asks to confirm it. */
+    val endConfirmationRequested: StateFlow<Boolean> = mutableEndConfirmation.asStateFlow()
+
+    fun requestEndConfirmation() {
+        mutableEndConfirmation.value = true
+    }
+
+    fun endConfirmationShown() {
+        mutableEndConfirmation.value = false
+    }
+
     fun retryRound() {
         serviceBinder?.service?.retryRound()
     }
@@ -198,13 +215,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
-     * Today's focus so far against today's goal, or `null` when today has no goal (or the bar is off). Read when
-     * history or the goals change (a new day shows once either does, or the app reopens).
+     * Today's focus so far against today's goal, or `null` when today has no goal (or the bar is off).
+     * Read again when history or the goals change, and at midnight.
      */
     val todayGoal: StateFlow<GoalProgress?> =
-        combine(repository.sessions, GoalHistory(application).goalDays, settingsRepository.settings) { sessions, goalDays, settings ->
+        combine(repository.sessions, GoalHistory(application).goalDays, settingsRepository.settings, todayFlow(application)) { sessions, goalDays, settings, today ->
             val zone = ZoneId.systemDefault()
-            val today = LocalDate.now(zone)
             val goal = goalDays.secondsFor(today, today)
             // Turned off in Appearance: no bar.
             if (goal <= 0 || !settings.showGoalBar) {

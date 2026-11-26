@@ -31,4 +31,8 @@ data class SessionEntity(
     val pickupCount: Int,
     val categoryId: String?,
     val notes: String? = null,
+    /** `null` for sessions saved before end times were kept. */
+    val endedAtEpochMillis: Long? = null,
+    /** The rounds of one Pomodoro share this (its start time); `null` outside a Pomodoro. */
+    val pomodoroId: Long? = null,
 )

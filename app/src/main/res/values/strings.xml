@@ -15,7 +15,8 @@
     <string name="add">Add</string>
     <string name="delete">Delete</string>
     <string name="back">Back</string>
-    <string name="selected">Selected</string>
+    <!-- Not "selected": that name is taken by a Compose string. -->
+    <string name="swatch_selected">Selected</string>
     <string name="open_settings">Open Settings</string>
     <string name="not_now">Not now</string>
     <string name="minutes">Minutes</string>
@@ -258,6 +259,13 @@
     <string name="no_sessions_yet">No sessions yet. Finish a focus session and it\'ll show up here.</string>
     <string name="tap_session_hint">Tap a session to change its category, length or notes.</string>
     <string name="session_title">%1$s session</string>
+    <plurals name="pomodoro_card_title">
+        <item quantity="one">Pomodoro · %d round</item>
+        <item quantity="other">Pomodoro · %d rounds</item>
+    </plurals>
+    <string name="pomodoro_card_round">Round %d</string>
+    <string name="pomodoro_card_show_rounds">Show rounds</string>
+    <string name="pomodoro_card_hide_rounds">Hide rounds</string>
     <!-- A date followed by a time, e.g. "14 Nov, 8:21 pm" -->
     <string name="date_time">%1$s, %2$s</string>
     <string name="pickups">Pickups</string>
@@ -515,7 +523,7 @@
     <string name="tour_settings_categories_title">Categories</string>
     <string name="tour_settings_categories_body">What a session counts as. Add, rename or remove them, and drag them into any order.</string>
     <string name="tour_settings_tile_title">Quick Settings tile</string>
-    <string name="tour_settings_tile_body">Add FaceDown OSS to your phone\'s Quick Settings, and pick what a tap on it starts.</string>
+    <string name="tour_settings_tile_body">Add the Countdown and Pomodoro tiles to your phone\'s Quick Settings, and pick what a tap on each starts.</string>
     <string name="tour_settings_goals_title">Goals and reminders</string>
     <string name="tour_settings_goals_body">A focus goal for each day of the week, a nudge if you haven\'t focused yet or your streak is at risk, and the milestones you\'ve reached.</string>
     <string name="tour_settings_appearance_title">Make it yours</string>
@@ -571,7 +579,9 @@
     <!-- Quick Settings tile subtitle: minutes, then category. -->
     <string name="tile_subtitle">%1$d min · %2$s</string>
     <string name="tile_settings">Quick Settings tile</string>
-    <string name="tile_settings_subtitle">What a tap on the tile starts</string>
+    <string name="tile_settings_subtitle">What a tap on each tile starts</string>
+    <string name="pomodoro_tile_subtitle">%1$d min × %2$d · %3$s</string>
+    <string name="pomodoro_tile_hint">Tap the Pomodoro tile to start this Pomodoro. Add it from your phone\'s Quick Settings edit screen, next to the Countdown one.</string>
     <string name="tile_settings_hint">Tap the tile to start this session. Long-press it to pick a different one first.</string>
     <!-- Today widget with a goal: "Today · of 2h". -->
     <string name="widget_today_of_goal">Today · of %1$s</string>
@@ -613,6 +623,8 @@
     <string name="pomodoro_break_detail">Use your phone if you like. When the break is over, flip it to start the next round.</string>
     <string name="pomodoro_break_left">%1$s left · round %2$d of %3$d next</string>
     <string name="pomodoro_skip_break">Skip break</string>
+    <string name="pomodoro_extend_break">+5 min break</string>
+    <string name="pomodoro_extend_break_tooltip">Make this break 5 minutes longer. Once per break</string>
     <string name="pomodoro_skip_break_tooltip">Start the next round now</string>
     <string name="pomodoro_end">End Pomodoro</string>
     <string name="pomodoro_end_tooltip">Stop here. The rounds you finished stay saved</string>

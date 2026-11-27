@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Timer widget's ring in the picker preview: 25 minutes (a share of an hour) over the faint track. -->
+<!-- The Countdown and Pomodoro widgets' ring in the picker previews: 25 minutes (a share of an
+     hour) over the faint track, filling the square as the real widgets' rings do. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="100dp"
     android:height="100dp"
@@ -8,11 +9,11 @@
     <path
         android:strokeColor="@color/wp_primary"
         android:strokeAlpha="0.25"
-        android:strokeWidth="6"
-        android:pathData="M50,10 A40,40 0 1,1 49.99,10" />
+        android:strokeWidth="4.8"
+        android:pathData="M50,4 A46,46 0 1,1 49.99,4" />
     <path
         android:strokeColor="@color/wp_primary"
-        android:strokeWidth="6"
+        android:strokeWidth="4.8"
         android:strokeLineCap="round"
-        android:pathData="M50,10 A40,40 0 0,1 70,84.64" />
+        android:pathData="M50,4 A46,46 0 0,1 73,89.84" />
 </vector>

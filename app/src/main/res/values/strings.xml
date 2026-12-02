@@ -7,6 +7,7 @@
     -->
     <string name="app_name" translatable="false">FaceDown OSS</string>
     <string name="facedown" translatable="false">FaceDown</string>
+    <string name="tomato" translatable="false">Tomato</string>
 
     <!-- Common -->
     <string name="cancel">Cancel</string>
@@ -442,6 +443,7 @@
     <string name="want_to_help_subtitle">Issues and pull requests are welcome</string>
     <string name="inspiration">Inspiration</string>
     <string name="inspiration_body">The flip-to-focus idea comes from FaceDown. FaceDown OSS is an independent, open-source take on it.</string>
+    <string name="inspiration_tomato_body">The look of the app: FaceDown\'s design was inspired by Tomato, an open-source Pomodoro timer by nsh07.</string>
     <string name="open_source_libraries">Open-source libraries</string>
 
     <!-- Onboarding (first-run intro) -->

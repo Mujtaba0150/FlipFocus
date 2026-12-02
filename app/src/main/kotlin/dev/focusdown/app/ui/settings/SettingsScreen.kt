@@ -1740,6 +1740,12 @@ private fun CreditsPage(onBack: () -> Unit) {
                 stringResource(R.string.facedown),
                 stringResource(R.string.inspiration_body),
             )
+            SettingsRow(
+                Icons.Filled.Palette,
+                stringResource(R.string.tomato),
+                stringResource(R.string.inspiration_tomato_body),
+                onClick = { context.openUrl("https://github.com/nsh07/Tomato") },
+            )
         }
 
         SectionLabel(stringResource(R.string.open_source_libraries))

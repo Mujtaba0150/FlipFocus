@@ -52,6 +52,8 @@ class SettingsRepository(context: Context) {
         return AppSettings(
             playSound = this[Keys.PLAY_SOUND] ?: defaults.playSound,
             vibrate = this[Keys.VIBRATE] ?: defaults.vibrate,
+            pickupSound = this[Keys.PICKUP_SOUND] ?: defaults.pickupSound,
+            pickupVibrate = this[Keys.PICKUP_VIBRATE] ?: defaults.pickupVibrate,
             alarmToneUri = this[Keys.ALARM_TONE],
             dndEnabled = this[Keys.DND] ?: defaults.dndEnabled,
             overtimeEnabled = this[Keys.OVERTIME] ?: defaults.overtimeEnabled,
@@ -132,6 +134,8 @@ class SettingsRepository(context: Context) {
     private fun androidx.datastore.preferences.core.MutablePreferences.write(s: AppSettings) {
         this[Keys.PLAY_SOUND] = s.playSound
         this[Keys.VIBRATE] = s.vibrate
+        this[Keys.PICKUP_SOUND] = s.pickupSound
+        this[Keys.PICKUP_VIBRATE] = s.pickupVibrate
         setOrRemove(Keys.ALARM_TONE, s.alarmToneUri)
         this[Keys.DND] = s.dndEnabled
         this[Keys.OVERTIME] = s.overtimeEnabled
@@ -203,6 +207,8 @@ class SettingsRepository(context: Context) {
     private object Keys {
         val PLAY_SOUND = booleanPreferencesKey("play_sound")
         val VIBRATE = booleanPreferencesKey("vibrate")
+        val PICKUP_SOUND = booleanPreferencesKey("pickup_sound")
+        val PICKUP_VIBRATE = booleanPreferencesKey("pickup_vibrate")
         val ALARM_TONE = stringPreferencesKey("alarm_tone_uri")
         val DND = booleanPreferencesKey("dnd_enabled")
         val OVERTIME = booleanPreferencesKey("overtime_enabled")

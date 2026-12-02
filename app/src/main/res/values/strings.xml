@@ -543,6 +543,12 @@
     <string name="notification_focusing_lifted">Focusing (phone lifted)</string>
     <string name="notification_overtime">Overtime</string>
     <string name="notification_focusing">Focusing…</string>
+    <string name="when_picked_up">When the phone is picked up</string>
+    <string name="pickup_sound">Warning beeps</string>
+    <string name="pickup_sound_subtitle">An alarm that gets louder until you put it back</string>
+    <string name="pickup_vibration">Warning vibration</string>
+    <string name="pickup_vibration_subtitle">Buzzes that get harder until you put it back</string>
+    <string name="pickup_warning_hint">During the 10 seconds before a session fails. They play even with the phone on silent.</string>
     <string name="start_missed_title">Session didn\'t start</string>
     <string name="start_missed_body">The phone wasn\'t turned face down in time, so the session never began. Start again and flip it over within a few seconds.</string>
     <string name="ok">OK</string>

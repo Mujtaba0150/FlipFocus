@@ -130,6 +130,10 @@ data class AppSettings(
     val vibrate: Boolean = true,
     /** `null` = the device's default notification sound. */
     val alarmToneUri: String? = null,
+    /** Beeps, louder each second, during the countdown after a pickup. */
+    val pickupSound: Boolean = false,
+    /** Buzzes, harder each second, during the countdown after a pickup. */
+    val pickupVibrate: Boolean = false,
     val dndEnabled: Boolean = false,
     val overtimeEnabled: Boolean = false,
     val noPauseEnabled: Boolean = false,

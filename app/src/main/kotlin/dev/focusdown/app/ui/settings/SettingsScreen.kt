@@ -779,7 +779,7 @@ private fun CountdownTilePage(settings: AppSettings, viewModel: SettingsViewMode
 
     Column {
         SubPageHeader(stringResource(R.string.tile_settings), subtitle = stringResource(R.string.countdown), onBack = onBack)
-        TileHint(stringResource(R.string.tile_settings_hint))
+        SettingsHint(stringResource(R.string.tile_settings_hint))
         SessionSetupForm(
             minutes = tile.minutes,
             categoryId = tile.categoryId,
@@ -811,7 +811,7 @@ private fun PomodoroTilePage(settings: AppSettings, viewModel: SettingsViewModel
 
     Column {
         SubPageHeader(stringResource(R.string.tile_settings), subtitle = stringResource(R.string.pomodoro), onBack = onBack)
-        TileHint(stringResource(R.string.pomodoro_tile_hint))
+        SettingsHint(stringResource(R.string.pomodoro_tile_hint))
         PomodoroSetupForm(
             plan = pomodoro.plan,
             categoryId = pomodoro.categoryId,
@@ -830,7 +830,7 @@ private fun PomodoroTilePage(settings: AppSettings, viewModel: SettingsViewModel
 }
 
 @Composable
-private fun TileHint(text: String) {
+private fun SettingsHint(text: String) {
     Spacer(modifier = Modifier.height(12.dp))
     Text(
         text,
@@ -881,6 +881,18 @@ private fun TimerOptionsPage(settings: AppSettings, viewModel: SettingsViewModel
                 viewModel.update { it.copy(vibrate = on) }
             }
         }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        SectionLabel(stringResource(R.string.when_picked_up))
+        SettingsGroup {
+            SwitchRow(Icons.AutoMirrored.Filled.VolumeUp, stringResource(R.string.pickup_sound), stringResource(R.string.pickup_sound_subtitle), settings.pickupSound) { on ->
+                viewModel.update { it.copy(pickupSound = on) }
+            }
+            SwitchRow(Icons.Filled.Vibration, stringResource(R.string.pickup_vibration), stringResource(R.string.pickup_vibration_subtitle), settings.pickupVibrate) { on ->
+                viewModel.update { it.copy(pickupVibrate = on) }
+            }
+        }
+        SettingsHint(stringResource(R.string.pickup_warning_hint))
 
         // Showing over the lock screen needs "Display over other apps"; re-checked whenever
         // the screen comes back, e.g. from the system page that grants it.

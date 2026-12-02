@@ -138,6 +138,10 @@ class FocusForegroundService : LifecycleService() {
     /** The finished session's save, for reminders held during it to wait for. */
     private var lastSave: Job? = null
 
+    private val pickupWarning by lazy { PickupWarning(this) }
+    private var pickupSound = false
+    private var pickupVibrate = false
+
     /** So the "timer finished" alert fires once per session, even with overtime. */
     private var alertedForTarget = false
 
@@ -151,7 +155,11 @@ class FocusForegroundService : LifecycleService() {
             pomodoro.state.collect { state -> if (state?.stage == PomodoroStage.BREAK) showBreak(state) }
         }
         lifecycleScope.launch {
-            settingsRepository.settings.collect { lockScreenEnabled = it.lockScreenEnabled }
+            settingsRepository.settings.collect {
+                lockScreenEnabled = it.lockScreenEnabled
+                pickupSound = it.pickupSound
+                pickupVibrate = it.pickupVibrate
+            }
         }
         ContextCompat.registerReceiver(
             this,
@@ -162,6 +170,7 @@ class FocusForegroundService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        pickupWarning.stop()
         runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
     }
@@ -326,6 +335,13 @@ class FocusForegroundService : LifecycleService() {
 
     private fun onPhaseChanged(phase: TimerPhase) {
         broadcastIfChanged(phase)
+        if (phase is TimerPhase.GracePeriod) {
+            if (pickupSound || pickupVibrate) {
+                pickupWarning.tick(phase.graceSecondsLeft, engine.gracePeriodSeconds, pickupSound, pickupVibrate)
+            }
+        } else {
+            pickupWarning.stop()
+        }
         // A Pomodoro counts as under way from its first round to its end, breaks included.
         val active = (phase !is TimerPhase.Idle && phase !is TimerPhase.Completed && phase !is TimerPhase.Failed) ||
             pomodoro.state.value != null

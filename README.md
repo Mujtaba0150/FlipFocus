@@ -26,7 +26,7 @@ No accounts, no ads, and no internet permission: everything stays on your phone.
    is lost: the session just doesn't start, and the app tells you why.
 3. If you pick it up, you have 10 seconds to put it back, and the timer stops while it's up.
    Put it back in time and it carries on where it left off. Otherwise the session fails and
-   isn't logged.
+   isn't logged. If you like, the phone beeps and buzzes harder each second until it's back.
 4. When the time is up, the phone lets you know. The session is saved to your history, with
    how long you focused and how many times you picked the phone up.
 
@@ -64,6 +64,8 @@ as a pickup, so a slightly uneven table is fine.
 - A notification with Pause / Resume, Give up or End, and during a break Skip break and
   +5 min.
 - An optional lock-screen view, like a music player's.
+- Optional warning beeps and vibration after a pickup, separate from the end-of-session
+  sound, getting stronger until the phone is back down. They play even on silent.
 
 **Stats**
 - **Streaks:** days in a row with any focus, and your best run. A day only breaks the streak

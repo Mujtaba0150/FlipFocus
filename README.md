@@ -41,6 +41,12 @@ the time so far. There's no 10-second countdown.
 to put it face down again; if you don't, it simply stays paused. If pausing is too tempting,
 **No pause** mode hides the Pause button, so a session can't be paused.
 
+**Phone calls.** On Android 12 and later, a call pauses the session: once it's answered, or
+while it rings if you've picked the phone up to see who it is. Voice and video calls in other
+apps count too. When the call ends, put the phone back down within 5 seconds to carry on.
+This works in No pause mode as well. Older Android versions can't tell the app about calls
+without the phone-state permission, so there a call counts as a pickup.
+
 **Giving up and ending.** **Give up** abandons a session and saves nothing. **End** stops a
 session that can no longer fail (Freehand, or Overtime past the target) and saves it.
 

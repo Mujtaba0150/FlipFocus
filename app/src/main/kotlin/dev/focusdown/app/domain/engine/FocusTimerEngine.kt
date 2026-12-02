@@ -127,13 +127,27 @@ class FocusTimerEngine(
     fun pause() {
         val config = activeConfig ?: return
         if (config.noPauseEnabled) return
+        pauseNow(config)
+    }
+
+    /**
+     * Pauses for a phone call. Unlike [pause] this works in No pause mode too, since taking a
+     * call isn't choosing to stop. Returns whether it paused.
+     */
+    fun pauseForCall(): Boolean {
+        val config = activeConfig ?: return false
+        return pauseNow(config)
+    }
+
+    private fun pauseNow(config: SessionConfig): Boolean {
         val current = mutablePhase.value
         val pausable = current is TimerPhase.Running ||
             current is TimerPhase.GracePeriod ||
             (current is TimerPhase.WaitingToStart && current.isResuming)
-        if (!pausable) return
+        if (!pausable) return false
         runJob?.cancel()
         publishPaused(config.targetSeconds)
+        return true
     }
 
     /** Leaves [TimerPhase.Paused]: waits for the phone to go face down, then carries on. */

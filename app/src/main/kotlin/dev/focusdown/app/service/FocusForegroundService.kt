@@ -14,6 +14,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
@@ -139,6 +140,12 @@ class FocusForegroundService : LifecycleService() {
     private var lastSave: Job? = null
 
     private val pickupWarning by lazy { PickupWarning(this) }
+
+    /** The session was paused for a call, so it resumes when the call ends. */
+    private var pausedForCall = false
+    private var callMode = AudioManager.MODE_NORMAL
+    private val modeListener: Any? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) AudioManager.OnModeChangedListener { onAudioModeChanged(it) } else null
     private var pickupSound = false
     private var pickupVibrate = false
 
@@ -161,6 +168,13 @@ class FocusForegroundService : LifecycleService() {
                 pickupVibrate = it.pickupVibrate
             }
         }
+        // Android 12 and later say when a call starts and ends without the phone-state
+        // permission, through the audio mode; earlier versions can't, so calls aren't noticed.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val audio = getSystemService(AudioManager::class.java)
+            callMode = audio.mode
+            audio.addOnModeChangedListener(ContextCompat.getMainExecutor(this), modeListener as AudioManager.OnModeChangedListener)
+        }
         ContextCompat.registerReceiver(
             this,
             screenOffReceiver,
@@ -171,6 +185,11 @@ class FocusForegroundService : LifecycleService() {
 
     override fun onDestroy() {
         pickupWarning.stop()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                getSystemService(AudioManager::class.java).removeOnModeChangedListener(modeListener as AudioManager.OnModeChangedListener)
+            }
+        }
         runCatching { unregisterReceiver(screenOffReceiver) }
         super.onDestroy()
     }
@@ -333,8 +352,37 @@ class FocusForegroundService : LifecycleService() {
 
     fun resume() = engine.resume()
 
+    /**
+     * A call pauses the session: once it's answered (or a voice or video call starts in another
+     * app), or while it's ringing if the phone has been picked up. When it ends, the session
+     * waits for the flip as after Resume.
+     */
+    private fun onAudioModeChanged(mode: Int) {
+        callMode = mode
+        when (mode) {
+            AudioManager.MODE_IN_CALL, AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_CALL_SCREENING ->
+                pauseForCall()
+            AudioManager.MODE_RINGTONE -> if (engine.phase.value is TimerPhase.GracePeriod) pauseForCall()
+            else -> if (pausedForCall) {
+                pausedForCall = false
+                if (engine.phase.value is TimerPhase.Paused) engine.resume()
+            }
+        }
+    }
+
+    private fun pauseForCall() {
+        if (engine.pauseForCall()) pausedForCall = true
+    }
+
     private fun onPhaseChanged(phase: TimerPhase) {
         broadcastIfChanged(phase)
+        // Picked up to see who's ringing.
+        if (phase is TimerPhase.GracePeriod && callMode == AudioManager.MODE_RINGTONE) {
+            pauseForCall()
+            return
+        }
+        // Resumed or ended some other way: it's no longer the call's pause to undo.
+        if (phase !is TimerPhase.Paused && phase !is TimerPhase.WaitingToStart) pausedForCall = false
         if (phase is TimerPhase.GracePeriod) {
             if (pickupSound || pickupVibrate) {
                 pickupWarning.tick(phase.graceSecondsLeft, engine.gracePeriodSeconds, pickupSound, pickupVibrate)

@@ -44,6 +44,8 @@ The optional ones (Do Not Disturb, Display over other apps, Alarms & reminders) 
 asked for when you turn on the feature that needs them.
 
 Telling when the phone is face down uses the accelerometer, which needs no permission.
+Noticing a phone call, on Android 12 and later, uses the phone's audio mode (whether a call is
+ringing or going on), which needs no permission either: the app never sees who is calling.
 
 ## Questions
 

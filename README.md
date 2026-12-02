@@ -1,11 +1,11 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/icon-dark.png" />
-    <img src="docs/images/icon-light.png" width="96" alt="FaceDown OSS icon" />
+    <img src="docs/images/icon-light.png" width="96" alt="FlipFocus icon" />
   </picture>
 </p>
 
-<h1 align="center">FaceDown OSS</h1>
+<h1 align="center">FlipFocus</h1>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0" /></a>
@@ -170,7 +170,7 @@ The code is organised as described in [docs/architecture.md](docs/architecture.m
 
 ## Privacy
 
-FaceDown OSS has no internet permission and collects nothing. What it stores, and why it asks
+FlipFocus has no internet permission and collects nothing. What it stores, and why it asks
 for each permission, is in [PRIVACY.md](PRIVACY.md).
 
 ## Contributing
@@ -181,11 +181,11 @@ the template asks what the problem is, why this approach, and what changed.
 ## Inspiration
 
 - [FaceDown](https://github.com/arekbauer/FaceDown), by arekbauer: the flip-to-focus idea.
-  FaceDown OSS is an independent, open-source take on it.
+  FlipFocus is an independent, open-source take on it.
 - [Tomato](https://github.com/nsh07/Tomato), by nsh07: an open-source Pomodoro timer, and
   the design FaceDown's look was inspired by.
 
 ## License
 
-FaceDown OSS is free software, licensed under the
+FlipFocus is free software, licensed under the
 [GNU General Public License v3.0](LICENSE).

@@ -14,6 +14,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "FaceDownOSS"
+rootProject.name = "FlipFocus"
 include(":app")
 include(":baselineprofile")

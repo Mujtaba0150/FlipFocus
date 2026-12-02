@@ -26,7 +26,7 @@ import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.model.DefaultCategories
 import dev.focusdown.app.ui.components.resolve
 import dev.focusdown.app.ui.home.SetupContent
-import dev.focusdown.app.ui.theme.FaceDownOssTheme
+import dev.focusdown.app.ui.theme.FlipFocusTheme
 import dev.focusdown.app.widget.WidgetLaunch
 
 /**
@@ -68,7 +68,7 @@ class TileSheetActivity : AppCompatActivity() {
             val presets = presetsOrNull ?: return@setContent
             val categories = categoriesOrNull ?: return@setContent
 
-            FaceDownOssTheme(settings = loaded) {
+            FlipFocusTheme(settings = loaded) {
                 // The Timer screen's setup, in a sheet that's closed by swiping it down.
                 ModalBottomSheet(
                     onDismissRequest = { finish() },

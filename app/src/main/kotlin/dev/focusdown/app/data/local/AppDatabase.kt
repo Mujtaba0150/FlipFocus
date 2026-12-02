@@ -33,7 +33,7 @@ abstract class AppDatabase : RoomDatabase() {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext,
                     AppDatabase::class.java,
-                    "facedown.db",
+                    "flipfocus.db",
                 )
                     // Real migrations from version 2 on, so history survives upgrades. The
                     // destructive fallback only covers the pre-release v1 schema, which no

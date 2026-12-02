@@ -92,7 +92,7 @@ sealed interface WidgetLaunch {
         fun startPomodoroTileIntent(context: Context, tile: PomodoroTileDefaults): Intent =
             appIntent(context)
                 .setAction(ACTION_START_POMODORO)
-                .setData(Uri.parse("facedown://tile/pomodoro"))
+                .setData(Uri.parse("flipfocus://tile/pomodoro"))
                 .putExtra(EXTRA_FOCUS, tile.plan.focusMinutes)
                 .putExtra(EXTRA_SHORT_BREAK, tile.plan.shortBreakMinutes)
                 .putExtra(EXTRA_LONG_BREAK, tile.plan.longBreakMinutes)
@@ -112,7 +112,7 @@ sealed interface WidgetLaunch {
             appIntent(context)
                 .setAction(ACTION_START_TIMER)
                 // Unique per widget, so each one's tap carries its own amount and options.
-                .setData(Uri.parse("facedown://widget/timer/$appWidgetId"))
+                .setData(Uri.parse("flipfocus://widget/timer/$appWidgetId"))
                 .putExtra(EXTRA_MINUTES, config.minutes)
                 .apply { config.categoryId?.let { putExtra(EXTRA_CATEGORY, it) } }
                 .putExtra(EXTRA_OVERTIME, config.overtime)
@@ -123,7 +123,7 @@ sealed interface WidgetLaunch {
             appIntent(context)
                 .setAction(ACTION_START_POMODORO)
                 // Unique per widget, so each one's tap carries its own plan and options.
-                .setData(Uri.parse("facedown://widget/pomodoro/$appWidgetId"))
+                .setData(Uri.parse("flipfocus://widget/pomodoro/$appWidgetId"))
                 .putExtra(EXTRA_FOCUS, config.plan.focusMinutes)
                 .putExtra(EXTRA_SHORT_BREAK, config.plan.shortBreakMinutes)
                 .putExtra(EXTRA_LONG_BREAK, config.plan.longBreakMinutes)
@@ -144,7 +144,7 @@ sealed interface WidgetLaunch {
         ): Intent =
             appIntent(context)
                 .setAction(ACTION_START_TIMER)
-                .setData(Uri.parse("facedown://tile/timer"))
+                .setData(Uri.parse("flipfocus://tile/timer"))
                 .putExtra(EXTRA_MINUTES, minutes)
                 .putExtra(EXTRA_CATEGORY, categoryId)
                 .putExtra(EXTRA_OVERTIME, overtime)

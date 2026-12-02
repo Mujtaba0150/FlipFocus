@@ -5,7 +5,7 @@ import android.content.Intent
 /**
  * A start request from another app. Everything is optional: what's left out comes from the
  * Quick Settings tile's default session. Read from intent extras or, for apps that can only
- * open links (KWGT's "Open link"), from a `facedown://start?minutes=25&category=Study` URI.
+ * open links (KWGT's "Open link"), from a `flipfocus://start?minutes=25&category=Study` URI.
  * Values may come as text ("25", "true"), since Tasker and friends often send strings.
  */
 data class AutomationRequest(

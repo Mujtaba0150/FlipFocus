@@ -71,7 +71,7 @@ import dev.focusdown.app.ui.components.SettingsGroup
 import dev.focusdown.app.ui.components.SwitchRow
 import dev.focusdown.app.ui.components.pomodoroDetails
 import dev.focusdown.app.ui.components.pomodoroLengths
-import dev.focusdown.app.ui.theme.FaceDownOssTheme
+import dev.focusdown.app.ui.theme.FlipFocusTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -110,7 +110,7 @@ class PomodoroWidgetConfigActivity : AppCompatActivity() {
                 value = PomodoroWidgetConfig.from(prefs)
                     ?: PomodoroWidgetConfig(loaded.pomodoro, null, loaded.pomodoroDndEnabled && dnd.hasAccess(), loaded.pomodoroNoPauseEnabled)
             }
-            FaceDownOssTheme(settings = loaded) {
+            FlipFocusTheme(settings = loaded) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     initial?.let { start ->
                         if (categories.isNotEmpty()) ConfigScreen(

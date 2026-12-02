@@ -5,7 +5,7 @@
       values-es/strings.xml) using the same names; anything missing there falls back to these.
       Placeholders: %1$s = text, %1$d = whole number. Keep them (and their numbers) as-is.
     -->
-    <string name="app_name" translatable="false">FaceDown OSS</string>
+    <string name="app_name" translatable="false">FlipFocus</string>
     <string name="facedown" translatable="false">FaceDown</string>
     <string name="tomato" translatable="false">Tomato</string>
 
@@ -157,7 +157,7 @@
     <string name="reminder_streak">Streak at risk</string>
     <string name="reminder_streak_subtitle">Only if your day streak would end today</string>
     <string name="reminder_time">Time</string>
-    <string name="reminders_notifications_off">Notifications are off for FaceDown, so reminders can\'t be shown</string>
+    <string name="reminders_notifications_off">Notifications are off for FlipFocus, so reminders can\'t be shown</string>
     <string name="allow">Allow</string>
     <string name="reminder_daily_title">Time to focus</string>
     <string name="reminder_daily_text">Flip your phone face down and get going.</string>
@@ -296,11 +296,11 @@
     <string name="report_bug">Report a bug</string>
     <string name="report_bug_subtitle">Found an issue? Open one on GitHub</string>
     <string name="source_code">Source code</string>
-    <string name="source_code_subtitle">FaceDown OSS is open source</string>
+    <string name="source_code_subtitle">FlipFocus is open source</string>
     <string name="data_management">Data management</string>
     <string name="data">Data</string>
     <string name="data_subtitle">Export, import, backup, delete</string>
-    <string name="about_app">About FaceDown OSS</string>
+    <string name="about_app">About FlipFocus</string>
     <string name="credits">Credits</string>
     <string name="credits_subtitle">The people and libraries behind the app</string>
     <string name="about">About</string>
@@ -322,7 +322,7 @@
     <string name="overtime_subtitle">Keep counting after the target until you pick up</string>
     <string name="no_pause_mode">No pause mode</string>
     <string name="no_pause_mode_subtitle">Hides the Pause button, so the session can\'t be paused</string>
-    <string name="dnd_access_body_settings">FaceDown OSS needs Do Not Disturb access to silence notifications during a session.</string>
+    <string name="dnd_access_body_settings">FlipFocus needs Do Not Disturb access to silence notifications during a session.</string>
 
     <!-- Settings: durations & categories -->
     <string name="presets">Presets</string>
@@ -445,7 +445,7 @@
     <string name="want_to_help">Want to help?</string>
     <string name="want_to_help_subtitle">Issues and pull requests are welcome</string>
     <string name="inspiration">Inspiration</string>
-    <string name="inspiration_body">The flip-to-focus idea comes from FaceDown. FaceDown OSS is an independent, open-source take on it.</string>
+    <string name="inspiration_body">The flip-to-focus idea comes from FaceDown. FlipFocus is an independent, open-source take on it.</string>
     <string name="inspiration_tomato_body">The look of the app: FaceDown\'s design was inspired by Tomato, an open-source Pomodoro timer by nsh07.</string>
     <string name="open_source_libraries">Open-source libraries</string>
 
@@ -476,7 +476,7 @@
     <string name="onboarding_notifications_title">Notifications</string>
     <string name="onboarding_notifications_body">Lets the timer keep running with the screen off and show its progress.</string>
     <string name="onboarding_dnd_title">Do Not Disturb</string>
-    <string name="onboarding_dnd_body">Lets FaceDown OSS silence other notifications while you focus.</string>
+    <string name="onboarding_dnd_body">Lets FlipFocus silence other notifications while you focus.</string>
     <string name="onboarding_lock_screen_title">Lock-screen timer</string>
     <string name="onboarding_lock_screen_body">Shows the running timer on your lock screen, with pause and give up, like a music player. Needs \"Display over other apps\". You can turn it off in Settings → Timer options.</string>
     <string name="onboarding_exact_title">Reminders on time</string>
@@ -574,7 +574,7 @@
     <string name="error_backup_folder_unavailable">Backup folder is unavailable</string>
     <string name="error_create_backup_file">Couldn\'t create a backup file in that folder</string>
     <string name="error_write_file">Couldn\'t write to the selected file</string>
-    <string name="error_not_a_backup">This isn\'t a FaceDown OSS backup file</string>
+    <string name="error_not_a_backup">This isn\'t a FlipFocus backup file</string>
 
     <!-- Home-screen widgets -->
     <string name="widget_today_name">Today\'s focus</string>

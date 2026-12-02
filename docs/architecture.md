@@ -1,6 +1,6 @@
 # Architecture
 
-FaceDown OSS is a single-module Android app (`app/`) written in Kotlin with Jetpack Compose.
+FlipFocus is a single-module Android app (`app/`) written in Kotlin with Jetpack Compose.
 A second module, `baselineprofile/`, generates the baseline profile that makes a fresh
 install start and scroll smoothly.
 

@@ -184,7 +184,7 @@ import androidx.compose.material.icons.filled.SettingsRemote
 import dev.focusdown.app.ui.theme.withBrighterPrimary
 import dev.focusdown.app.ui.theme.LocalSeedToColor
 
-private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
+private const val REPO_URL = "https://github.com/Mujtaba0150/FlipFocus"
 
 private enum class SettingsPage(val parent: SettingsPage? = null) {
     MAIN,
@@ -1689,10 +1689,10 @@ private fun DataPage(settings: AppSettings, viewModel: SettingsViewModel, onBack
         SectionLabel(stringResource(R.string.export_data))
         SettingsGroup {
             SettingsRow(Icons.Filled.TableChart, stringResource(R.string.export_csv), stringResource(R.string.export_csv_subtitle), onClick = {
-                csvLauncher.launch("facedown-oss-sessions-$today.csv")
+                csvLauncher.launch("flipfocus-sessions-$today.csv")
             })
             SettingsRow(Icons.Filled.Save, stringResource(R.string.create_backup), stringResource(R.string.create_backup_subtitle), onClick = {
-                jsonLauncher.launch("facedown-oss-backup-$today.json")
+                jsonLauncher.launch("flipfocus-backup-$today.json")
             })
         }
 

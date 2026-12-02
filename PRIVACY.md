@@ -1,6 +1,6 @@
 # Privacy
 
-FaceDown OSS collects nothing. It has no accounts, no ads, no analytics and no crash
+FlipFocus collects nothing. It has no accounts, no ads, no analytics and no crash
 reporting, and it doesn't have Android's internet permission, so it can't send anything
 anywhere.
 
@@ -22,7 +22,7 @@ uninstalled.
   Drive, that app uploads it, under its own privacy policy.
 - **Your phone's own backup.** The app allows Android's device backup. If your phone backs up
   app data (for example to your Google account), the app's data can be part of it. That's
-  set in your phone's settings, not in FaceDown OSS.
+  set in your phone's settings, not in FlipFocus.
 - **Automation.** When automation is on (Settings → Timer options → Automation), other apps
   on your phone can start a session and see what the timer is doing. See
   [docs/automation.md](docs/automation.md).

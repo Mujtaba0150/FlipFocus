@@ -1,4 +1,4 @@
-# R8 rules for FaceDown OSS.
+# R8 rules for FlipFocus.
 #
 # The app uses no reflection-based serialisation (backups use the platform's org.json), and
 # Room, DataStore and Compose ship their own consumer rules.

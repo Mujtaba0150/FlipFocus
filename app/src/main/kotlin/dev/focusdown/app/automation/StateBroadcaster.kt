@@ -6,7 +6,7 @@ import android.content.Intent
 /**
  * Tells other apps what the timer is doing, each time its state changes: a general broadcast
  * (for Tasker, MacroDroid…) and Kustom's own variables (for KWGT/KLWP, read with
- * `$br(facedown, state)$`). See docs/automation.md.
+ * `$br(flipfocus, state)$`). See docs/automation.md.
  */
 object StateBroadcaster {
 
@@ -68,8 +68,8 @@ object StateBroadcaster {
     private const val KUSTOM_EXT_NAME = "org.kustom.action.EXT_NAME"
     private const val KUSTOM_VAR_NAME_ARRAY = "org.kustom.action.VAR_NAME_ARRAY"
     private const val KUSTOM_VAR_VALUE_ARRAY = "org.kustom.action.VAR_VALUE_ARRAY"
-    /** What `$br(facedown, …)$` reads from. */
-    private const val KUSTOM_NAME = "facedown"
+    /** What `$br(flipfocus, …)$` reads from. */
+    private const val KUSTOM_NAME = "flipfocus"
     /** KWGT, KLWP and KLCK. */
     private val KUSTOM_PACKAGES = listOf("org.kustom.widget", "org.kustom.wallpaper", "org.kustom.lockscreen")
 }

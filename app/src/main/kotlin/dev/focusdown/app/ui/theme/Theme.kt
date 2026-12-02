@@ -48,7 +48,7 @@ val LocalSeedToColor = staticCompositionLocalOf<(Int) -> Color> { { Color(it) } 
 val supportsDynamicColor: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 @Composable
-fun FaceDownOssTheme(
+fun FlipFocusTheme(
     settings: AppSettings,
     content: @Composable () -> Unit,
 ) {

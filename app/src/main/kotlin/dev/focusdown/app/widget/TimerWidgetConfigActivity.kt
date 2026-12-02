@@ -62,7 +62,7 @@ import dev.focusdown.app.ui.components.ScreenTitle
 import dev.focusdown.app.ui.components.SectionLabel
 import dev.focusdown.app.ui.components.SettingsGroup
 import dev.focusdown.app.ui.components.SwitchRow
-import dev.focusdown.app.ui.theme.FaceDownOssTheme
+import dev.focusdown.app.ui.theme.FlipFocusTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -102,7 +102,7 @@ class TimerWidgetConfigActivity : AppCompatActivity() {
                 value = TimerWidgetConfig.from(prefs)
                     ?: TimerWidgetConfig(25, loaded.overtimeEnabled, loaded.dndEnabled && dnd.hasAccess(), loaded.noPauseEnabled)
             }
-            FaceDownOssTheme(settings = loaded) {
+            FlipFocusTheme(settings = loaded) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     initial?.let { start ->
                         // Once the categories are in, so the Category row doesn't pop in after.

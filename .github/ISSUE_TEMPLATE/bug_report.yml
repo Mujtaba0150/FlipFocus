@@ -1,5 +1,5 @@
 name: Bug report
-description: Something in FaceDownOSS doesn't work the way it should.
+description: Something in FlipFocus doesn't work the way it should.
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -40,7 +40,7 @@ body:
     id: app-version
     attributes:
       label: App version
-      description: Shown in Settings, or in Android's app info for FaceDownOSS.
+      description: Shown in Settings, or in Android's app info for FlipFocus.
       placeholder: "0.1.0"
     validations:
       required: true

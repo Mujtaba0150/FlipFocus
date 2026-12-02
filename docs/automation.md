@@ -1,11 +1,11 @@
 # Automation
 
-Other apps (Tasker, MacroDroid, Automate, KWGT, KLWP…) can start a FaceDown session and
+Other apps (Tasker, MacroDroid, Automate, KWGT, KLWP…) can start a FlipFocus session and
 follow what the timer is doing.
 
 ## Starting a session
 
-A request only *sets up* a session: the phone gives a short buzz and FaceDown opens on it,
+A request only *sets up* a session: the phone gives a short buzz and FlipFocus opens on it,
 waiting for the phone to be flipped face down, just like pressing Start. If it isn't
 flipped in time, nothing happens. A request that arrives while a session is already under
 way is ignored.
@@ -41,7 +41,7 @@ default session, set in **Settings → Quick Settings tile**.
 For apps that can only open links, such as KWGT's *Open link* action:
 
 ```
-facedown://start?minutes=25&category=Study&overtime=true
+flipfocus://start?minutes=25&category=Study&overtime=true
 ```
 
 The parameters are the same as the extras above.
@@ -54,7 +54,7 @@ adb shell am start -a dev.focusdown.app.action.START_SESSION --es minutes 25 --e
 
 ## Following the timer
 
-Each time the timer's state changes, FaceDown sends it out. It doesn't send every tick:
+Each time the timer's state changes, FlipFocus sends it out. It doesn't send every tick:
 use `ends_at` to count down.
 
 | Value | Meaning |
@@ -83,9 +83,9 @@ In Tasker: *Profile → Event → System → Intent Received*, action
 The same values are sent straight to Kustom, so no other app is needed:
 
 ```
-$br(facedown, state)$
-$br(facedown, minutes_left)$
-$br(facedown, category)$
+$br(flipfocus, state)$
+$br(flipfocus, minutes_left)$
+$br(flipfocus, category)$
 ```
 
 For a live countdown, compare `ends_at` (milliseconds since 1970) with the current time.

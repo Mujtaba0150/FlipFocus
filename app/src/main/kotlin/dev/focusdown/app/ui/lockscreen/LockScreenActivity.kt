@@ -44,7 +44,7 @@ import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.domain.model.TimerPhase
 import dev.focusdown.app.service.FocusForegroundService
 import dev.focusdown.app.ui.home.LockScreenSession
-import dev.focusdown.app.ui.theme.FaceDownOssTheme
+import dev.focusdown.app.ui.theme.FlipFocusTheme
 
 /**
  * The running timer, shown over the lock screen — like a music player's lock-screen controls.
@@ -102,7 +102,7 @@ class LockScreenActivity : ComponentActivity() {
         setContent {
             val settings by settingsRepository.settings.collectAsState(initial = null)
             val loaded = settings ?: return@setContent
-            FaceDownOssTheme(settings = loaded) {
+            FlipFocusTheme(settings = loaded) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     val svc = service ?: return@Surface
                     val phase by svc.engine.phase.collectAsState()

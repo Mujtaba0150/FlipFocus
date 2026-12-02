@@ -58,7 +58,7 @@ import kotlinx.coroutines.launch
 import dev.focusdown.app.ui.home.HomeViewModel
 import dev.focusdown.app.ui.settings.SettingsRoute
 import dev.focusdown.app.ui.stats.StatsRoute
-import dev.focusdown.app.ui.theme.FaceDownOssTheme
+import dev.focusdown.app.ui.theme.FlipFocusTheme
 import androidx.annotation.StringRes
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.LaunchedEffect
@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
             settings?.let { loaded ->
                 LaunchedEffect(loaded.themeMode) { tellSystemThemeMode(loaded.themeMode) }
                 val today by remember { todayFlow(this) }.collectAsState(initial = LocalDate.now())
-                FaceDownOssTheme(settings = loaded) {
+                FlipFocusTheme(settings = loaded) {
                   CompositionLocalProvider(LocalToday provides today) {
                     if (loaded.onboardingCompleted) {
                         val spotlight = remember {

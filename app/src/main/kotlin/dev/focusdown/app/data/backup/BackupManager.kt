@@ -131,7 +131,7 @@ class BackupManager(private val context: Context) {
 
     private fun decode(text: String): BackupSnapshot {
         val root = JSONObject(text)
-        require(root.optString("format") == FORMAT_NAME) { context.getString(R.string.error_not_a_backup) }
+        require(root.optString("format") in ACCEPTED_FORMATS) { context.getString(R.string.error_not_a_backup) }
 
         val categories = root.optJSONArray("categories").objects().map {
             SessionCategory(id = it.getString("id"), label = it.getString("label"))
@@ -163,8 +163,10 @@ class BackupManager(private val context: Context) {
         if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
 
     companion object {
-        const val AUTO_BACKUP_FILE_NAME = "facedown-oss-backup.json"
-        private const val FORMAT_NAME = "facedown-oss"
+        const val AUTO_BACKUP_FILE_NAME = "flipfocus-backup.json"
+        private const val FORMAT_NAME = "flipfocus"
+        /** Backups made before the app was renamed from FaceDown OSS say "facedown-oss". */
+        private val ACCEPTED_FORMATS = setOf(FORMAT_NAME, "facedown-oss")
         private const val FORMAT_VERSION = 1
     }
 }

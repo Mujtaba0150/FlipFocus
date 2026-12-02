@@ -62,6 +62,8 @@ as a pickup, so a slightly uneven table is fine.
   Each break can be made 5 minutes longer once.
 - **Freehand:** no target; it counts until you pick the phone up.
 - **Overtime:** keep counting after the target until you pick the phone up.
+- Countdown and Pomodoro each have their own menu in Settings, for their presets, the
+  defaults new sessions start with, and their Quick Settings tile.
 - **Pause**, or **No pause** mode, which hides the Pause button so a session can't be paused.
 - **Do Not Disturb** while face down, switched back off afterwards.
 - **Categories** for what you're focusing on, and notes on each session.
@@ -84,19 +86,19 @@ as a pickup, so a slightly uneven table is fine.
   Settings, with the date each was reached.
 - **Consistency grid:** every day of the past year, shaded by how long you focused, with
   dots on days that met their goal and, if you like, a ring on the 1st of each month. Five
-  layouts: the
-  last 17 weeks, one strip of 52 weeks, two half-year strips, twelve month calendars, or
-  "Year in pixels" (a row per month). Weeks start on Monday, Saturday, Sunday or as your
-  language has it. Tap a day for its total, sessions, longest session,
-  pickups, when you started and stopped, and time by category.
+  layouts: the last 17 weeks, one strip of 52 weeks, two half-year strips, twelve month
+  calendars, or "Year in pixels" (a row per month). Tap a day for its total, sessions,
+  longest session, pickups, when you started and stopped, and time by category.
+- **First day of the week:** Monday, Saturday, Sunday, or whatever your language uses. The
+  grid, the month calendars and the weekly snapshot all follow it.
 - **Snapshot:** a day, week or month at a time, compared with the one before. A day shows
   focus hour by hour; a week or month shows each day. Swipe back through them, or tap the
   date to jump straight to one.
 - **Insights** for the shown period: number of sessions, average and longest session,
   average pickups, your best weekday and peak hour, and time by category.
 - **History:** every session, which you can edit (date and time, minutes, pickups, category
-  and notes) or delete. A
-  Pomodoro's rounds are grouped into one card that opens to show each round.
+  and notes) or delete. A Pomodoro's rounds are grouped into one card that opens to show
+  each round.
 
 **Around the phone**
 - Home-screen widgets: Focus countdown, Pomodoro, Today's focus, Focus streak and

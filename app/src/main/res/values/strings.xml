@@ -543,6 +543,9 @@
     <string name="notification_focusing_lifted">Focusing (phone lifted)</string>
     <string name="notification_overtime">Overtime</string>
     <string name="notification_focusing">Focusing…</string>
+    <string name="start_missed_title">Session didn\'t start</string>
+    <string name="start_missed_body">The phone wasn\'t turned face down in time, so the session never began. Start again and flip it over within a few seconds.</string>
+    <string name="ok">OK</string>
     <string name="notification_put_down">Put the phone down!</string>
     <string name="notification_fails_in">Session fails in %1$ds</string>
     <string name="notification_paused">Paused</string>

@@ -337,6 +337,7 @@ class FocusForegroundService : LifecycleService() {
         val dndForSession = activeConfig?.dndEnabled == true
         when (phase) {
             is TimerPhase.Idle -> {
+                if (engine.startMissed.value) StartMissedNotice.post()
                 if (dndForSession) dndController.restore()
                 activeConfig = null
                 pomodoroConfig = null

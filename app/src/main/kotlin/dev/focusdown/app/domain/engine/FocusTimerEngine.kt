@@ -79,6 +79,13 @@ class FocusTimerEngine(
     /** Whether the current session can be paused: `false` in No pause mode. */
     val pauseAllowed: StateFlow<Boolean> = mutablePauseAllowed.asStateFlow()
 
+    private val mutableStartMissed = MutableStateFlow(false)
+    /**
+     * `true` when the last session never began: the phone wasn't put face down before the
+     * startup countdown ran out. Set just before the phase goes back to [TimerPhase.Idle].
+     */
+    val startMissed: StateFlow<Boolean> = mutableStartMissed.asStateFlow()
+
     private val orientationState: StateFlow<OrientationState> = orientationFlow.stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
@@ -103,6 +110,7 @@ class FocusTimerEngine(
         }
         runJob?.cancel()
         mutablePauseAllowed.value = !config.noPauseEnabled
+        mutableStartMissed.value = false
         elapsedSeconds = 0L
         pickupCount = 0
         sessionStartedAtMillis = nowMillis()
@@ -195,8 +203,9 @@ class FocusTimerEngine(
                     // Never fail out of a pause — just stay paused until asked again.
                     publishPaused(targetSeconds)
                 } else {
-                    // Never actually started — nothing to fail or log, just quietly stand down.
+                    // Never actually started: nothing to fail or log, it just stands down.
                     clearActiveRun()
+                    mutableStartMissed.value = true
                     mutablePhase.value = TimerPhase.Idle
                 }
                 return

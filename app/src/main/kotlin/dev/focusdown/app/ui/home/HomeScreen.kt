@@ -143,6 +143,7 @@ fun HomeRoute(
     val settingsLoaded by viewModel.settingsLoaded.collectAsState()
     val askCategory by viewModel.askCategory.collectAsState()
     val endConfirmationRequested by viewModel.endConfirmationRequested.collectAsState()
+    val startMissed by viewModel.startMissed.collectAsState()
 
     // The tour's Timer steps after the mode switch (quick picks, Freehand, the test drive) are
     // Countdown's, so it switches to Countdown and waits for the screen to follow.
@@ -199,6 +200,15 @@ fun HomeRoute(
         onRetryRound = viewModel::retryRound,
         onEndPomodoro = viewModel::endPomodoro,
     )
+
+    if (startMissed) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissStartMissed,
+            title = { Text(stringResource(R.string.start_missed_title)) },
+            text = { Text(stringResource(R.string.start_missed_body)) },
+            confirmButton = { TextButton(onClick = viewModel::dismissStartMissed) { Text(stringResource(R.string.ok)) } },
+        )
+    }
 
     // A widget set to "Ask every time": its session starts once a category is picked.
     if (askCategory != null) {

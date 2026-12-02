@@ -23,7 +23,7 @@ No accounts, no ads, and no internet permission: everything stays on your phone.
 
 1. Choose a length and a category, then tap **Start**.
 2. Put the phone face down within 5 seconds. The timer starts counting. If you don't, nothing
-   is lost: the session just doesn't start.
+   is lost: the session just doesn't start, and the app tells you why.
 3. If you pick it up, you have 10 seconds to put it back, and the timer stops while it's up.
    Put it back in time and it carries on where it left off. Otherwise the session fails and
    isn't logged.

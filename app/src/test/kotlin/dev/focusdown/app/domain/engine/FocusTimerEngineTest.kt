@@ -159,6 +159,11 @@ class FocusTimerEngineTest {
         advanceTimeBy(4_000) // 3s startup window fully expires, still face up
 
         assertEquals(TimerPhase.Idle, engine.phase.value)
+        assertTrue(engine.startMissed.value)
+
+        // A new start clears it.
+        engine.start(SessionConfig(targetSeconds = 60, overtimeEnabled = false, dndEnabled = false), testCategory)
+        assertFalse(engine.startMissed.value)
     }
 
     @Test
@@ -306,6 +311,7 @@ class FocusTimerEngineTest {
         engine.giveUp()
 
         assertEquals(TimerPhase.Idle, engine.phase.value)
+        assertFalse(engine.startMissed.value)
     }
 
     @Test

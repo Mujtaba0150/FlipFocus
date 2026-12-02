@@ -1,5 +1,6 @@
 package dev.focusdown.app.ui.home
 
+import dev.focusdown.app.service.StartMissedNotice
 import dev.focusdown.app.ui.components.todayFlow
 import android.app.Application
 import android.content.ComponentName
@@ -135,6 +136,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Whether the running session can be paused: `false` in No pause mode. */
     @OptIn(ExperimentalCoroutinesApi::class)
+    /** The last session never began: the phone wasn't put face down in time. */
+    val startMissed: StateFlow<Boolean> = StartMissedNotice.pending
+
+    fun dismissStartMissed() = StartMissedNotice.dismiss()
+
     val pauseAllowed: StateFlow<Boolean> = connectedBinder
         .flatMapLatest { it?.service?.engine?.pauseAllowed ?: flowOf(true) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)

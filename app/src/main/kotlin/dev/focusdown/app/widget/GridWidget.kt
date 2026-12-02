@@ -1,5 +1,6 @@
 package dev.focusdown.app.widget
 
+import dev.focusdown.app.ui.components.fitMonthLabels
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -195,9 +196,8 @@ class GridRenderer(
     /** Weeks as columns, Monday..Sunday rows, month names above. Returns its height. */
     private fun strip(shown: List<List<HeatmapDay>>, top: Float, width: Float, gap: Float): Float {
         val cell = (width - gap * (shown.size - 1)) / shown.size
-        val minGap = ceil(LABEL_WIDTH / (cell + gap)).toInt().coerceAtLeast(2)
-        monthLabelColumns(shown, minGap).forEach { column ->
-            labels += Label(shown[column].first().date.month.getDisplayName(TextStyle.SHORT, locale), column * (cell + gap), top, 11f)
+        monthLabels(shown, cell + gap, width).forEach { (column, text) ->
+            labels += Label(text, column * (cell + gap), top, LABEL_SIZE)
         }
         val gridTop = top + LABEL_ROW + 4f
         shown.forEachIndexed { column, week ->
@@ -268,17 +268,18 @@ class GridRenderer(
         return rows * calendarHeight + (rows - 1) * 10f
     }
 
-    /** Same rule as the Stats screen: where a month starts, kept [minGap] columns apart; never the last column. */
-    private fun monthLabelColumns(weeks: List<List<HeatmapDay>>, minGap: Int): List<Int> {
-        val starts = weeks.indices.filter { i -> i == 0 || weeks[i - 1].first().date.month != weeks[i].first().date.month }
-        val kept = mutableListOf<Int>()
-        for (i in starts) {
-            when {
-                kept.isEmpty() || i - kept.last() >= minGap -> kept += i
-                kept.last() == 0 -> kept[kept.lastIndex] = i
-            }
+    private fun monthName(week: List<HeatmapDay>) = week.first().date.month.getDisplayName(TextStyle.SHORT, locale)
+
+    /** The month names over a strip of week columns [step] dp apart, each in its column; see [fitMonthLabels]. */
+    private fun monthLabels(weeks: List<List<HeatmapDay>>, step: Float, width: Float): List<Pair<Int, String>> {
+        val starts = weeks.indices
+            .filter { i -> i == 0 || weeks[i - 1].first().date.month != weeks[i].first().date.month }
+            .map { it to monthName(weeks[it]) }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.DEFAULT
+            textSize = LABEL_SIZE
         }
-        return kept.filter { it < weeks.size - 1 }
+        return fitMonthLabels(starts, step, width, LABEL_SPACING) { paint.measureText(it) }
     }
 
     // ---- Drawing ---------------------------------------------------------------------------
@@ -342,6 +343,9 @@ class GridRenderer(
     private companion object {
         const val RECENT_WEEKS = 17
         const val LABEL_WIDTH = 30f
+        const val LABEL_SIZE = 11f
+        /** Space kept between one month's name and the next. */
+        const val LABEL_SPACING = 2f
         const val LABEL_ROW = 14f
         /** Focus levels 1..4, as on the Stats screen. */
         val LEVEL_ALPHA = floatArrayOf(0.3f, 0.5f, 0.75f, 1f)

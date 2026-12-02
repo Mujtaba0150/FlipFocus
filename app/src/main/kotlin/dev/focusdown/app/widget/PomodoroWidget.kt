@@ -133,16 +133,19 @@ class PomodoroWidget : GlanceAppWidget() {
             // The timeline images are 20:1; drawn at about half the ring's width.
             val timelineWidth = side * 0.45f
             val timelineHeight = (timelineWidth / 20f).coerceAtLeast(4f)
-            // Its middle sits just under the digits (not the number's whole line, which is
-            // padded well beyond them).
-            val digitsHalf = fontSize * context.resources.configuration.fontScale * 0.36f
-            val timelineCentre = digitsHalf + 4f + timelineHeight / 2f
+            // It sits under the digits (not the number's whole line, which is padded well beyond
+            // them), with a clear gap so it reads as its own thing rather than an underline: as
+            // wide a gap as the ring leaves room for, up to 30% of the number's size, and never
+            // under 15%. The gap grows with the number, and leaves room for taller digits.
+            val scaledFont = fontSize * context.resources.configuration.fontScale
+            val digitsHalf = scaledFont * 0.36f
+            val gap = timelineGap(settings.ring, side - 2 * padding, timelineWidth, timelineHeight, digitsHalf, scaledFont)
+            val timelineCentre = digitsHalf + (gap ?: 0f) + timelineHeight / 2f
             // Only from 2x2 up, only while each round's bar is wide enough to make out, and only
-            // while it fits inside the ring: a bigger number (or text size) or a smaller widget
-            // would push its ends into the ring, so it's hidden.
+            // while it fits inside the ring with that gap: a bigger number (or text size) or a
+            // smaller widget would push its ends into the ring, so it's hidden.
             val showTimeline = timeline != null && size.width.value >= 110f && size.height.value >= 110f &&
-                plan != null && timelineReadable(plan, timelineWidth) &&
-                fitsInsideRing(settings.ring, side - 2 * padding, timelineWidth, timelineCentre + timelineHeight / 2f)
+                plan != null && timelineReadable(plan, timelineWidth) && gap != null
             GlanceTheme(colors = colors) {
                 Box(
                     modifier = GlanceModifier
@@ -219,16 +222,22 @@ class PomodoroWidget : GlanceAppWidget() {
 }
 
 /**
- * Whether a bar [width] wide, its bottom edge [bottom] below the centre, stays inside the ring
- * drawn [ringDiameter] across (all in dp), with a little room to spare. The ring image is
- * drawn on a 250-unit square ([ringBitmap]), so its inner edge sits at 125 units, less the
- * stroke and, for the wavy style, the wave above and below the line.
+ * The gap between the digits and a timeline [width] by [height] dp, under a ring drawn
+ * [ringDiameter] across: the widest that keeps the timeline's corners inside the ring (with a
+ * little room to spare), up to 30% of [font]. `null` when not even 15% fits.
+ *
+ * The ring image is drawn on a 250-unit square ([ringBitmap]), so its inner edge sits at 125
+ * units, less the stroke and, for the wavy style, the wave above and below the line.
  */
-private fun fitsInsideRing(ring: RingSettings, ringDiameter: Float, width: Float, bottom: Float): Boolean {
+internal fun timelineGap(ring: RingSettings, ringDiameter: Float, width: Float, height: Float, digitsHalf: Float, font: Float): Float? {
     val wave = if (ring.style == RingStyle.WAVY) ring.waveAmplitude else 0f
     val inner = (125f - ring.thickness - 2f * wave) * ringDiameter / 250f - 3f
     val halfWidth = width / 2f
-    return halfWidth * halfWidth + bottom * bottom <= inner * inner
+    if (inner <= halfWidth) return null
+    // How far below the centre the timeline's bottom edge can go at that width.
+    val lowest = kotlin.math.sqrt(inner * inner - halfWidth * halfWidth)
+    val gap = minOf(lowest - digitsHalf - height, font * 0.3f)
+    return gap.takeIf { it >= font * 0.15f }
 }
 
 /**

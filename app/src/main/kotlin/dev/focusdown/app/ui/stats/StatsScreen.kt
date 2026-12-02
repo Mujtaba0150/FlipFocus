@@ -1,5 +1,8 @@
 package dev.focusdown.app.ui.stats
 
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.ui.text.rememberTextMeasurer
+import dev.focusdown.app.ui.components.fitMonthLabels
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.ExpandLess
 import dev.focusdown.app.ui.components.LocalToday
@@ -784,23 +787,33 @@ private fun HeatmapStrip(
     onSelect: SquareTapped,
 ) {
     val canvas = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    // Enough columns between labels for a short month name to fit ("Sept").
-    val minGap = ceil(LABEL_WIDTH.value / (cell + gap).value).toInt().coerceAtLeast(2)
-    val labelColumns = remember(weeks, minGap) { monthLabelColumns(weeks, minGap) }
+    // Each month gets the longest form of its name that fits, measured; see fitMonthLabels.
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val locale = currentLocale()
+    val monthLabels = remember(weeks, cell, gap, labelStyle, density, locale) {
+        val step = (cell + gap).value
+        val starts = weeks.indices
+            .filter { i -> i == 0 || weeks[i - 1].first().date.month != weeks[i].first().date.month }
+            .map { it to weeks[it].first().date.month.getDisplayName(TextStyle.SHORT, locale) }
+        fitMonthLabels(starts, step, weeks.size * step - gap.value, spacing = 2f) { text ->
+            measurer.measure(text, labelStyle, softWrap = false).size.width / density.density
+        }.toMap()
+    }
     Column {
-    Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-        weeks.forEachIndexed { index, week ->
-            Box(modifier = Modifier.width(cell)) {
-                if (index in labelColumns) {
-                    Text(
-                        week.first().date.month.getDisplayName(TextStyle.SHORT, currentLocale()),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        softWrap = false,
-                        modifier = Modifier.wrapContentWidth(align = Alignment.Start, unbounded = true),
-                    )
-                }
-            }
+    // Each name placed at its column's exact position, as the squares below are drawn: laying
+    // them out column by column rounds every column to whole pixels, and that adds up across
+    // the strip until the names sit columns away from their months.
+    Box(modifier = Modifier.fillMaxWidth()) {
+        monthLabels.forEach { (column, label) ->
+            Text(
+                label,
+                style = labelStyle,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                softWrap = false,
+                modifier = Modifier.absoluteOffset { IntOffset((column * (cell + gap).toPx()).roundToInt(), 0) },
+            )
         }
     }
     Spacer(modifier = Modifier.height(4.dp))
@@ -850,23 +863,6 @@ private fun HeatmapStrip(
         }
     }
     }
-}
-
-/**
- * Columns that get a month label: where a month starts, kept [minGap] columns apart.
- * When the first (partial) month's label would crowd the next one, the first is dropped.
- * The last column never gets one — there's no room for the text after it.
- */
-private fun monthLabelColumns(weeks: List<List<HeatmapDay>>, minGap: Int): Set<Int> {
-    val starts = weeks.indices.filter { i -> i == 0 || weeks[i - 1].first().date.month != weeks[i].first().date.month }
-    val kept = mutableListOf<Int>()
-    for (i in starts) {
-        when {
-            kept.isEmpty() || i - kept.last() >= minGap -> kept += i
-            kept.last() == 0 -> kept[kept.lastIndex] = i
-        }
-    }
-    return kept.filter { it < weeks.size - 1 }.toSet()
 }
 
 /** Draws on top of a day's square (the goal mark): the day, and where its square is. */

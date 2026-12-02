@@ -68,8 +68,9 @@ class GridWidget : GlanceAppWidget() {
         provideContent {
             val (settings, sessions, goalDays) = liveWidgetData(context, initial)
             val today = LocalDate.now()
-            val weeks = remember(sessions, goalDays) {
-                StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goalDays).heatmapWeeks
+            val firstDay = settings.weekStart.firstDay(locale)
+            val weeks = remember(sessions, goalDays, firstDay) {
+                StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goalDays, firstDay).heatmapWeeks
             }
             val colors = remember(settings) { widgetColors(context, settings) }
             val monthStartTint = remember(settings) { monthStartColor(settings) }
@@ -82,6 +83,7 @@ class GridWidget : GlanceAppWidget() {
                 markMonthStarts = settings.markMonthStarts,
                 showGoalDots = settings.showGoalDots,
                 density = context.resources.displayMetrics.density,
+                firstDay = firstDay,
             ).render(widthDp = size.width.value - PADDING * 2, heightDp = size.height.value - PADDING * 2)
             GlanceTheme(colors = colors) {
                 Box(
@@ -156,6 +158,8 @@ class GridRenderer(
     private val markMonthStarts: Boolean,
     private val showGoalDots: Boolean,
     private val density: Float,
+    /** The day weeks start on, for where each month's 1st falls in the month calendars. */
+    private val firstDay: java.time.DayOfWeek = java.time.DayOfWeek.MONDAY,
 ) {
     private val byDate = weeks.flatten().associateBy { it.date }
     private val months = (11 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) }
@@ -193,7 +197,7 @@ class GridRenderer(
 
     // ---- Layouts (mirroring StatsScreen) ----------------------------------------------------
 
-    /** Weeks as columns, Monday..Sunday rows, month names above. Returns its height. */
+    /** Weeks as columns, a row per weekday, month names above. Returns its height. */
     private fun strip(shown: List<List<HeatmapDay>>, top: Float, width: Float, gap: Float): Float {
         val cell = (width - gap * (shown.size - 1)) / shown.size
         monthLabels(shown, cell + gap, width).forEach { (column, text) ->
@@ -254,7 +258,7 @@ class GridRenderer(
                     month.month.getDisplayName(TextStyle.SHORT, locale)
                 }
                 labels += Label(name, left, top, 11f)
-                val lead = month.dayOfWeek.value - 1
+                val lead = Math.floorMod(month.dayOfWeek.value - firstDay.value, 7)
                 for (d in 0 until month.lengthOfMonth()) {
                     val date = month.plusDays(d.toLong())
                     if (date.isAfter(today)) break

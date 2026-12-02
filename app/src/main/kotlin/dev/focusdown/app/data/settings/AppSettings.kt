@@ -6,6 +6,22 @@ import dev.focusdown.app.domain.stats.DailyGoals
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** How the Stats screen's consistency grid lays out its days. */
+/** The first day of the week in Stats. */
+enum class WeekStart {
+    /** Whatever the app's language uses. */
+    LANGUAGE,
+    MONDAY,
+    SATURDAY,
+    SUNDAY;
+
+    fun firstDay(locale: java.util.Locale = java.util.Locale.getDefault()): java.time.DayOfWeek = when (this) {
+        LANGUAGE -> java.time.temporal.WeekFields.of(locale).firstDayOfWeek
+        MONDAY -> java.time.DayOfWeek.MONDAY
+        SATURDAY -> java.time.DayOfWeek.SATURDAY
+        SUNDAY -> java.time.DayOfWeek.SUNDAY
+    }
+}
+
 enum class GridLayout {
     /** Only the last 17 weeks, with bigger squares. The default. */
     RECENT,
@@ -145,6 +161,8 @@ data class AppSettings(
     val paletteStyle: PaletteStyleOption = PaletteStyleOption.TonalSpot,
     val ring: RingSettings = RingSettings(),
     val gridLayout: GridLayout = GridLayout.RECENT,
+    /** Where a week starts in Stats: the weekly snapshot, "this week" and the grid. */
+    val weekStart: WeekStart = WeekStart.MONDAY,
     /** Ring the 1st of each month in the week-column grid layouts. */
     val markMonthStarts: Boolean = false,
     /** Colour of that ring; `null` follows the theme. */

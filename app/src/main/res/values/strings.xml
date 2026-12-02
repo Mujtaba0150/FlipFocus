@@ -134,6 +134,9 @@
     <string name="goal_channel_name">Daily goal</string>
     <string name="goal_channel_description">When a session takes you past the day\'s focus goal</string>
     <string name="show_goal_dots">Mark goal days</string>
+    <string name="first_day_of_week">First day of the week</string>
+    <string name="week_start_language">Language default</string>
+    <string name="week_start_language_body">%1$s, as your language has it</string>
     <string name="show_goal_dots_subtitle">A dot on days that reached their goal</string>
     <string name="show_goal_bar">Goal bar</string>
     <string name="show_goal_bar_subtitle">Today\'s progress toward the daily goal, beside the Timer ring</string>

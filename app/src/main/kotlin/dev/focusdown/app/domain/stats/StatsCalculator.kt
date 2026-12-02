@@ -95,11 +95,11 @@ data class StatsSummary(
     val thisMonthSeconds: Long,
     val totalSeconds: Long,
     val sessionCount: Int,
-    /** Monday..Sunday of the current week. */
+    /** Each day of the current week, from its first day. */
     val thisWeekByDay: List<Long>,
     val thisWeekSeconds: Long,
     val lastWeekSeconds: Long,
-    /** Columns are weeks (oldest first), each exactly 7 days Monday..Sunday. */
+    /** Columns are weeks (oldest first), each exactly 7 days from the week's first day. */
     val heatmapWeeks: List<List<HeatmapDay>>,
     val categoryTotals: List<CategoryTotal>,
     val averageSessionSeconds: Long,
@@ -121,10 +121,13 @@ enum class StatsPeriod { DAY, WEEK, MONTH }
 /** Turns raw session history into everything the Stats screen shows. Pure — no Android types. */
 object StatsCalculator {
 
-    /** First day of the [period] containing [date]: the day itself, its Monday, or the 1st. */
-    fun periodStart(date: LocalDate, period: StatsPeriod): LocalDate = when (period) {
+    /**
+     * First day of the [period] containing [date]: the day itself, the first day of its week
+     * (weeks starting on [firstDay]), or the 1st.
+     */
+    fun periodStart(date: LocalDate, period: StatsPeriod, firstDay: DayOfWeek = DayOfWeek.MONDAY): LocalDate = when (period) {
         StatsPeriod.DAY -> date
-        StatsPeriod.WEEK -> weekStart(date)
+        StatsPeriod.WEEK -> weekStart(date, firstDay)
         StatsPeriod.MONTH -> date.withDayOfMonth(1)
     }
 
@@ -143,9 +146,9 @@ object StatsCalculator {
     }
 
     /** How many [period]s from the one containing [earliest] up to and including [current]'s. */
-    fun periodsBetween(earliest: LocalDate, current: LocalDate, period: StatsPeriod): Int {
-        val from = periodStart(earliest, period)
-        val to = periodStart(current, period)
+    fun periodsBetween(earliest: LocalDate, current: LocalDate, period: StatsPeriod, firstDay: DayOfWeek = DayOfWeek.MONDAY): Int {
+        val from = periodStart(earliest, period, firstDay)
+        val to = periodStart(current, period, firstDay)
         val unit = when (period) {
             StatsPeriod.DAY -> ChronoUnit.DAYS
             StatsPeriod.WEEK -> ChronoUnit.WEEKS
@@ -203,10 +206,11 @@ object StatsCalculator {
             .groupBy { Instant.ofEpochMilli(it.startedAtEpochMillis).atZone(zone).toLocalDate() }
             .mapValues { (_, list) -> list.sumOf { it.focusedSeconds } }
 
-    /** Monday of the week containing [date]. */
-    fun weekStart(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    /** The first day of the week containing [date], for weeks starting on [firstDay]. */
+    fun weekStart(date: LocalDate, firstDay: DayOfWeek = DayOfWeek.MONDAY): LocalDate =
+        date.with(TemporalAdjusters.previousOrSame(firstDay))
 
-    /** Monday..Sunday totals for the week starting [weekStart]. */
+    /** Each day's totals, first to last, for the week starting [weekStart]. */
     fun weekByDay(dailyTotals: Map<LocalDate, Long>, weekStart: LocalDate): List<Long> =
         (0L until 7L).map { dailyTotals[weekStart.plusDays(it)] ?: 0L }
 
@@ -215,6 +219,8 @@ object StatsCalculator {
         today: LocalDate,
         zone: ZoneId,
         goals: GoalDays = GoalDays.NONE,
+        /** The day weeks start on: for this week, last week and the grid's rows. */
+        firstDay: DayOfWeek = DayOfWeek.MONDAY,
     ): StatsSummary {
         fun dateOf(s: SessionRecord): LocalDate = Instant.ofEpochMilli(s.startedAtEpochMillis).atZone(zone).toLocalDate()
 
@@ -242,7 +248,7 @@ object StatsCalculator {
 
         val (currentGoal, bestGoal) = goalStreaks(secondsByDate, today, goals)
 
-        val weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        val weekStart = weekStart(today, firstDay)
         val thisWeek = (0L until 7L).map { secondsByDate[weekStart.plusDays(it)] ?: 0L }
         val lastWeekStart = weekStart.minusWeeks(1)
         val lastWeek = (0L until 7L).sumOf { secondsByDate[lastWeekStart.plusDays(it)] ?: 0L }

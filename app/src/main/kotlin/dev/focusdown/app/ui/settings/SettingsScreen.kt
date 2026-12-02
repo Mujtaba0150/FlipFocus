@@ -1,5 +1,7 @@
 package dev.focusdown.app.ui.settings
 
+import dev.focusdown.app.data.settings.WeekStart
+import dev.focusdown.app.ui.theme.LocalFirstDayOfWeek
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -1048,7 +1050,8 @@ private fun AppearancePage(
 /** The consistency grid in the chosen layout, filled with a year of made-up sessions. */
 @Composable
 private fun GridPreview(layout: GridLayout) {
-    val sample = remember {
+    val firstDay = LocalFirstDayOfWeek.current
+    val sample = remember(firstDay) {
         val zone = java.time.ZoneId.systemDefault()
         val today = java.time.LocalDate.now()
         val random = java.util.Random(7)
@@ -1068,7 +1071,7 @@ private fun GridPreview(layout: GridLayout) {
         }
         // A 2 hour goal every day, so the goal dots show (and follow their switch).
         val goals = GoalDays((0L until 364L).associate { today.minusDays(it) to 2 * 3600L })
-        sample to StatsCalculator.calculate(sample, today, zone, goals).heatmapWeeks
+        sample to StatsCalculator.calculate(sample, today, zone, goals, firstDay).heatmapWeeks
     }
     val (sessions, weeks) = sample
     Surface(
@@ -1108,6 +1111,37 @@ private fun GridTab(settings: AppSettings, viewModel: SettingsViewModel) {
                 Column {
                     Text(stringResource(title), style = MaterialTheme.typography.bodyLarge)
                     Text(stringResource(body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    Spacer(modifier = Modifier.height(16.dp))
+    SectionLabel(stringResource(R.string.first_day_of_week))
+    SettingsGroup {
+        val locale = currentLocale()
+        fun dayName(day: DayOfWeek) = day.getDisplayName(java.time.format.TextStyle.FULL, locale)
+        WeekStart.entries.forEach { option ->
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.update { it.copy(weekStart = option) } }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = settings.weekStart == option, onClick = null)
+                Spacer(modifier = Modifier.width(16.dp))
+                Column {
+                    if (option == WeekStart.LANGUAGE) {
+                        Text(stringResource(R.string.week_start_language), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.week_start_language_body, dayName(option.firstDay(locale))),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Text(dayName(option.firstDay(locale)), style = MaterialTheme.typography.bodyLarge)
+                    }
                 }
             }
         }

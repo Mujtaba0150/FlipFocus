@@ -105,6 +105,7 @@ class SettingsRepository(context: Context) {
             ),
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
             gridLayout = enumOrDefault(this[Keys.GRID_LAYOUT], defaults.gridLayout),
+            weekStart = enumOrDefault(this[Keys.WEEK_START], defaults.weekStart),
             markMonthStarts = this[Keys.MARK_MONTH_STARTS] ?: defaults.markMonthStarts,
             showGoalBar = this[Keys.SHOW_GOAL_BAR] ?: defaults.showGoalBar,
             showGoalDots = this[Keys.SHOW_GOAL_DOTS] ?: defaults.showGoalDots,
@@ -168,6 +169,7 @@ class SettingsRepository(context: Context) {
         this[Keys.POMODORO_TILE_NO_PAUSE] = s.pomodoroTile.noPause
         this[Keys.THEME_MODE] = s.themeMode.name
         this[Keys.GRID_LAYOUT] = s.gridLayout.name
+        this[Keys.WEEK_START] = s.weekStart.name
         this[Keys.MARK_MONTH_STARTS] = s.markMonthStarts
         this[Keys.SHOW_GOAL_BAR] = s.showGoalBar
         this[Keys.SHOW_GOAL_DOTS] = s.showGoalDots
@@ -233,6 +235,7 @@ class SettingsRepository(context: Context) {
         val POMODORO_TILE_NO_PAUSE = booleanPreferencesKey("pomodoro_tile_no_pause")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val GRID_LAYOUT = stringPreferencesKey("grid_layout")
+        val WEEK_START = stringPreferencesKey("week_start")
         val MARK_MONTH_STARTS = booleanPreferencesKey("mark_month_starts")
         val SHOW_GOAL_BAR = booleanPreferencesKey("show_goal_bar")
         val AUTOMATION = booleanPreferencesKey("automation_enabled")

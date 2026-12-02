@@ -1,5 +1,6 @@
 package dev.focusdown.app.ui.stats
 
+import dev.focusdown.app.ui.theme.LocalFirstDayOfWeek
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.ui.text.rememberTextMeasurer
 import dev.focusdown.app.ui.components.fitMonthLabels
@@ -187,8 +188,9 @@ fun StatsRoute(
     val preview = LocalSpotlight.current?.practicePreview
     val sessions = remember(savedSessions, preview) { if (preview != null) listOf(preview) + savedSessions else savedSessions }
     val today = LocalToday.current
-    val previewSummary = remember(sessions, preview, goals, today) {
-        preview?.let { StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goals) }
+    val firstDay = LocalFirstDayOfWeek.current
+    val previewSummary = remember(sessions, preview, goals, today, firstDay) {
+        preview?.let { StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goals, firstDay) }
     }
     val summary = previewSummary ?: savedSummary
 
@@ -285,9 +287,11 @@ private fun StatsOverview(
 ) {
     // The insights follow the week the weekly snapshot is showing.
     val today = LocalToday.current
+    val firstDay = LocalFirstDayOfWeek.current
     var periodName by rememberSaveable { mutableStateOf(StatsPeriod.WEEK.name) }
     val period = StatsPeriod.valueOf(periodName)
-    var shownStartDay by rememberSaveable { mutableStateOf(StatsCalculator.periodStart(today, period).toEpochDay()) }
+    // Starts again on the current period when the first day of the week changes.
+    var shownStartDay by rememberSaveable(firstDay) { mutableStateOf(StatsCalculator.periodStart(today, period, firstDay).toEpochDay()) }
     val shownStart = LocalDate.ofEpochDay(shownStartDay)
     val zone = remember { ZoneId.systemDefault() }
     val periodSessions = remember(sessions, shownStart, period) {
@@ -411,7 +415,7 @@ private fun StatsOverview(
                 Column(modifier = Modifier.spotlightTarget("stats.weekly")) {
                     PeriodFilter(period) { picked ->
                         periodName = picked.name
-                        shownStartDay = StatsCalculator.periodStart(today, picked).toEpochDay()
+                        shownStartDay = StatsCalculator.periodStart(today, picked, firstDay).toEpochDay()
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     PeriodSnapshot(
@@ -683,7 +687,7 @@ private fun YearInPixels(
 }
 
 /**
- * The last 12 months as small calendars, four to a row: Monday..Sunday columns, each week
+ * The last 12 months as small calendars, four to a row: a column per weekday, each week
  * of the month a row, so weekdays line up like a wall calendar.
  */
 @Composable
@@ -699,6 +703,7 @@ private fun MonthCalendars(
     val today = LocalToday.current
     val byDate = remember(weeks) { weeks.flatten().associateBy { it.date } }
     val months = remember(today) { (11 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) } }
+    val firstDay = LocalFirstDayOfWeek.current
     val monthGap = 10.dp
     val gap = 1.5.dp
     val monthWidth = (width - monthGap * 3) / 4
@@ -710,8 +715,8 @@ private fun MonthCalendars(
         months.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(monthGap)) {
                 row.forEach { month ->
-                    // Monday-first offset of the 1st.
-                    val lead = month.dayOfWeek.value - 1
+                    // Where the 1st falls, counting from the first day of the week.
+                    val lead = Math.floorMod(month.dayOfWeek.value - firstDay.value, 7)
                     Column(modifier = Modifier.width(monthWidth)) {
                         Text(
                             // The year only where it isn't this one, on that year's first month shown.
@@ -769,7 +774,7 @@ private fun MonthCalendars(
 }
 
 /**
- * One strip of the consistency grid: columns are weeks, rows Monday..Sunday, with each
+ * One strip of the consistency grid: columns are weeks, rows the days of the week, with each
  * month's label above the column it starts in. Drawn on one Canvas rather than a tappable
  * box per day, which made scrolling the Stats screen stutter.
  */
@@ -1177,7 +1182,7 @@ private fun periodLabel(start: LocalDate, period: StatsPeriod, today: LocalDate)
             today.minusDays(1) -> stringResource(R.string.yesterday)
             else -> start.format(DateTimeFormatter.ofPattern(if (start.year == today.year) "EEE d MMM" else "EEE d MMM yyyy", locale))
         }
-        StatsPeriod.WEEK -> weekLabel(start, StatsCalculator.weekStart(today), today)
+        StatsPeriod.WEEK -> weekLabel(start, StatsCalculator.weekStart(today, LocalFirstDayOfWeek.current), today)
         StatsPeriod.MONTH -> when {
             start == today.withDayOfMonth(1) -> stringResource(R.string.this_month)
             else -> start.format(DateTimeFormatter.ofPattern(if (start.year == today.year) "LLLL" else "LLLL yyyy", locale))
@@ -1202,9 +1207,10 @@ private fun PeriodSnapshot(
 ) {
     val report by rememberUpdatedState(onShown)
     val today = LocalToday.current
-    val current = StatsCalculator.periodStart(today, period)
+    val firstDay = LocalFirstDayOfWeek.current
+    val current = StatsCalculator.periodStart(today, period, firstDay)
     val count = dailyTotals.keys.minOrNull()
-        ?.let { StatsCalculator.periodsBetween(it, today, period).coerceAtMost(maxPeriods(period)) }
+        ?.let { StatsCalculator.periodsBetween(it, today, period, firstDay).coerceAtMost(maxPeriods(period)) }
         ?: 1
     fun startAt(page: Int): LocalDate = StatsCalculator.shiftPeriod(current, period, -(count - 1 - page).toLong())
 
@@ -1276,7 +1282,7 @@ private fun PeriodSnapshot(
                 StatsPeriod.WEEK -> WeekPage(
                     weekStart = start,
                     dailyTotals = dailyTotals,
-                    todayIndex = if (start == current) today.dayOfWeek.value - 1 else null,
+                    todayIndex = if (start == current) java.time.temporal.ChronoUnit.DAYS.between(start, today).toInt() else null,
                 )
                 StatsPeriod.MONTH -> MonthPage(start, dailyTotals, todayIndex = if (start == current) today.dayOfMonth - 1 else null)
             }
@@ -1668,7 +1674,7 @@ private fun WeekPage(weekStart: LocalDate, dailyTotals: Map<LocalDate, Long>, to
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        DayOfWeek.of(index + 1).getDisplayName(TextStyle.SHORT, currentLocale()),
+                        weekStart.plusDays(index.toLong()).dayOfWeek.getDisplayName(TextStyle.SHORT, currentLocale()),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (index == todayIndex) FontWeight.Bold else FontWeight.Normal,
                     )

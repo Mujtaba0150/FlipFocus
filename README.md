@@ -78,7 +78,8 @@ as a pickup, so a slightly uneven table is fine.
   dots on days that met their goal and, if you like, a ring on the 1st of each month. Five
   layouts: the
   last 17 weeks, one strip of 52 weeks, two half-year strips, twelve month calendars, or
-  "Year in pixels" (a row per month). Tap a day for its total, sessions, longest session,
+  "Year in pixels" (a row per month). Weeks start on Monday, Saturday, Sunday or as your
+  language has it. Tap a day for its total, sessions, longest session,
   pickups, when you started and stopped, and time by category.
 - **Snapshot:** a day, week or month at a time, compared with the one before. A day shows
   focus hour by hour; a week or month shows each day. Swipe back through them, or tap the

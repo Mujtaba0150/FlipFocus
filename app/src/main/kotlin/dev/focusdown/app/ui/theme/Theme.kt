@@ -28,6 +28,9 @@ val LocalRingSettings = staticCompositionLocalOf { RingSettings() }
 /** The consistency grid's layout, provided app-wide like the ring (Stats, settings preview). */
 val LocalGridLayout = staticCompositionLocalOf { GridLayout.RECENT }
 
+/** The day weeks start on in Stats, from the "First day of the week" setting. */
+val LocalFirstDayOfWeek = staticCompositionLocalOf { java.time.DayOfWeek.MONDAY }
+
 /** Colour that rings the 1st of each month in the consistency grid, or null when that's off. */
 val LocalMonthStartColor = staticCompositionLocalOf<Color?> { null }
 
@@ -71,7 +74,12 @@ fun FaceDownOssTheme(
         if (pureBlack) base.toPureBlack() else base
     }
 
-    CompositionLocalProvider(LocalRingSettings provides settings.ring, LocalGridLayout provides settings.gridLayout) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    CompositionLocalProvider(
+        LocalRingSettings provides settings.ring,
+        LocalGridLayout provides settings.gridLayout,
+        LocalFirstDayOfWeek provides settings.weekStart.firstDay(locale),
+    ) {
         val seedToColor = remember(darkTheme, pureBlack, settings.paletteStyle) {
             val cache = HashMap<Int, Color>()
             val convert: (Int) -> Color = { seed ->

@@ -155,6 +155,22 @@ class StatsCalculatorTest {
         assertEquals(1, StatsCalculator.periodsBetween(today, today, StatsPeriod.MONTH))
     }
 
+    @Test
+    fun `weeks can start on Saturday or Sunday`() {
+        // today is a Sunday.
+        assertEquals(today, StatsCalculator.periodStart(today, StatsPeriod.WEEK, DayOfWeek.SUNDAY))
+        assertEquals(LocalDate.of(2026, 11, 14), StatsCalculator.periodStart(today, StatsPeriod.WEEK, DayOfWeek.SATURDAY))
+        assertEquals(2, StatsCalculator.periodsBetween(LocalDate.of(2026, 11, 13), today, StatsPeriod.WEEK, DayOfWeek.SATURDAY))
+
+        val sessions = listOf(session(today.minusDays(1), 10, 30), session(today, 10, 20))
+        val sunday = StatsCalculator.calculate(sessions, today, ZoneId.of("UTC"), firstDay = DayOfWeek.SUNDAY)
+        assertEquals(20 * 60L, sunday.thisWeekSeconds)
+        assertEquals(today, sunday.heatmapWeeks.last().first().date)
+        val saturday = StatsCalculator.calculate(sessions, today, ZoneId.of("UTC"), firstDay = DayOfWeek.SATURDAY)
+        assertEquals(50 * 60L, saturday.thisWeekSeconds)
+        assertEquals(DayOfWeek.SATURDAY, saturday.heatmapWeeks.first().first().date.dayOfWeek)
+    }
+
     // ---- Daily goals ----------------------------------------------------------------------
 
     /** 60 minutes Monday..Friday, nothing at the weekend. */

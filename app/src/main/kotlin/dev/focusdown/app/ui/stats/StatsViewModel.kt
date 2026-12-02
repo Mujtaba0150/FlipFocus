@@ -1,5 +1,8 @@
 package dev.focusdown.app.ui.stats
 
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import dev.focusdown.app.data.settings.SettingsRepository
 import dev.focusdown.app.ui.components.todayFlow
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -36,9 +39,14 @@ class StatsViewModel(application: Application) : AndroidViewModel(application) {
     val goals: StateFlow<GoalDays> = GoalHistory(application).goalDays
         .stateIn(viewModelScope, SharingStarted.Eagerly, GoalDays.NONE)
 
+    /** The day weeks start on, from the "First day of the week" setting. */
+    private val firstDay = SettingsRepository(application).settings
+        .map { it.weekStart.firstDay(application.resources.configuration.locales[0]) }
+        .distinctUntilChanged()
+
     // Worked out again each new day too, so the streak and "today" move on at midnight.
-    val summary: StateFlow<StatsSummary> = combine(repository.sessions, goals, todayFlow(application)) { sessions, goals, today ->
-        StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goals)
+    val summary: StateFlow<StatsSummary> = combine(repository.sessions, goals, todayFlow(application), firstDay) { sessions, goals, today, firstDay ->
+        StatsCalculator.calculate(sessions, today, ZoneId.systemDefault(), goals, firstDay)
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, StatsSummary.EMPTY)

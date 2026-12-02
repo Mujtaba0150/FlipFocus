@@ -110,8 +110,9 @@ class StreakWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun liveStats(context: Context, initial: WidgetData): Pair<androidx.glance.color.ColorProviders, StatsSummary> {
     val data = liveWidgetData(context, initial)
     val colors = remember(data.settings) { widgetColors(context, data.settings) }
-    val summary = remember(data.sessions, data.goalDays) {
-        StatsCalculator.calculate(data.sessions, LocalDate.now(), ZoneId.systemDefault(), data.goalDays)
+    val firstDay = data.settings.weekStart.firstDay(context.resources.configuration.locales[0])
+    val summary = remember(data.sessions, data.goalDays, firstDay) {
+        StatsCalculator.calculate(data.sessions, LocalDate.now(), ZoneId.systemDefault(), data.goalDays, firstDay)
     }
     return colors to summary
 }

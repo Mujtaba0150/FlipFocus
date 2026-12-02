@@ -26,13 +26,38 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # With the SIGNING_* secrets set, the release APK is signed with the real release key.
+      # Without them (a fork, say) it falls back to the throwaway key kept in the repo, which
+      # installs anywhere but isn't for publishing; see app/keystore/README.md.
+      - name: Set up the release key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::warning::No SIGNING_KEYSTORE_BASE64 secret: the release APK is signed with the throwaway key."
+            exit 0
+          fi
+          keystore="$RUNNER_TEMP/release.jks"
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          {
+            echo "FLIPFOCUS_KEYSTORE_FILE=$keystore"
+            echo "FLIPFOCUS_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+            echo "FLIPFOCUS_KEY_ALIAS=$KEY_ALIAS"
+            echo "FLIPFOCUS_KEY_PASSWORD=$KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
+
       - name: Build the debug and release APKs
         run: |
           chmod +x gradlew
           ./gradlew :app:assembleDebug :app:assembleRelease
 
-      # The release APK is signed with the throwaway key kept in the repo
-      # (see app/keystore/README.md), so it installs anywhere but isn't for publishing.
+      - name: Remove the release key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
+
       - name: Upload the debug APK
         uses: actions/upload-artifact@v4
         with:

@@ -15,22 +15,30 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
-        // Local-only key so `installRelease` works out of the box on any dev machine.
-        // AGP will not even create an `installRelease` task for an unsigned release
-        // build type, so this is what makes that task exist at all.
-        // This is NOT the key you ship a real release with — swap it for a proper
-        // keystore (kept out of version control) before publishing anywhere.
+        // Throwaway key kept in the repo, so anyone can build and install a release. It's
+        // public, so it's not for publishing: see keystore/README.md.
         create("localRelease") {
             storeFile = file("keystore/local-release.keystore")
             storePassword = "focusdown-local"
             keyAlias = "focusdownLocal"
             keyPassword = "focusdown-local"
+        }
+        // The real release key, kept out of the repo. Used when these environment variables
+        // point at it (the Build APKs workflow sets them from the repo's secrets).
+        val keystorePath = System.getenv("FLIPFOCUS_KEYSTORE_FILE")
+        if (!keystorePath.isNullOrBlank() && file(keystorePath).exists()) {
+            create("release") {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("FLIPFOCUS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("FLIPFOCUS_KEY_ALIAS")
+                keyPassword = System.getenv("FLIPFOCUS_KEY_PASSWORD")
+            }
         }
     }
 
@@ -39,7 +47,8 @@ android {
             // Default debug signing config + debuggable flag are supplied by AGP already.
         }
         release {
-            signingConfig = signingConfigs.getByName("localRelease")
+            // The real key when it's provided, otherwise the throwaway one.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("localRelease")
             // R8 matters a lot for Compose: it inlines and strips debug-only code paths, which
             // is what keeps animations smooth on a fresh install, before anything has warmed up.
             isMinifyEnabled = true

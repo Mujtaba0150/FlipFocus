@@ -167,6 +167,13 @@ for each permission, is in [PRIVACY.md](PRIVACY.md).
 Bug reports and feature ideas are welcome through the issue templates. For pull requests,
 the template asks what the problem is, why this approach, and what changed.
 
+## Inspiration
+
+- [FaceDown](https://github.com/arekbauer/FaceDown), by arekbauer: the flip-to-focus idea.
+  FaceDown OSS is an independent, open-source take on it.
+- [Tomato](https://github.com/nsh07/Tomato), by nsh07: an open-source Pomodoro timer, and
+  the design FaceDown's look was inspired by.
+
 ## License
 
 FaceDown OSS is free software, licensed under the

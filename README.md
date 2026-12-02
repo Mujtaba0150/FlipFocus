@@ -1,24 +1,52 @@
-# FaceDown OSS
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/icon-dark.png" />
+    <img src="docs/images/icon-light.png" width="96" alt="FaceDown OSS icon" />
+  </picture>
+</p>
+
+<h1 align="center">FaceDown OSS</h1>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0" /></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0 or newer" />
+  <img src="https://img.shields.io/badge/Kotlin-2.0-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin 2.0" />
+  <img src="https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white" alt="Jetpack Compose with Material 3" />
+</p>
 
 A free, open-source focus timer for Android: pick how long to focus, put your phone face
 down, and let it count. Pick it up too early and the session fails.
 
 No accounts, no ads, and no internet permission: everything stays on your phone.
 
-<p align="center">
-  <img src="docs/screenshots/timer.png" width="200" alt="The Timer screen in Countdown mode" />
-  <img src="docs/screenshots/pomodoro.png" width="200" alt="The Timer screen in Pomodoro mode" />
-  <img src="docs/screenshots/stats.png" width="200" alt="The Stats screen" />
-  <img src="docs/screenshots/settings.png" width="200" alt="The Settings screen" />
-</p>
-
 ## How it works
 
 1. Choose a length and a category, then tap **Start**.
-2. Put the phone face down within 5 seconds. The timer starts counting.
-3. If you pick it up, you have 10 seconds to put it back. Otherwise the session fails and
+2. Put the phone face down within 5 seconds. The timer starts counting. If you don't, nothing
+   is lost: the session just doesn't start.
+3. If you pick it up, you have 10 seconds to put it back, and the timer stops while it's up.
+   Put it back in time and it carries on where it left off. Otherwise the session fails and
    isn't logged.
-4. When the time is up, the phone lets you know. The session is saved to your history.
+4. When the time is up, the phone lets you know. The session is saved to your history, with
+   how long you focused and how many times you picked the phone up.
+
+Only time spent face down counts. The seconds the phone is up, paused or waiting to be put
+back are never added to your focus time.
+
+**When it can't fail.** Some sessions have no target to fail:
+- In **Freehand**, and in **Overtime** once the target is reached, picking the phone up ends
+  the session straight away and saves the time so far. There's no 10-second countdown.
+- In **No pause** mode, the clock keeps running whatever you do with the phone. Pickups are
+  still counted, but they never pause, fail or end the session.
+
+**Pausing.** A paused session ignores the phone entirely. When you resume, you have 5 seconds
+to put it face down again; if you don't, it simply stays paused.
+
+**Giving up and ending.** **Give up** abandons a session and saves nothing. **End** stops a
+session that can no longer fail (Freehand, or Overtime past the target) and saves it.
+
+"Face down" means the screen facing the floor: the phone can tilt a little without counting
+as a pickup, so a slightly uneven table is fine.
 
 ## Features
 
@@ -39,9 +67,28 @@ No accounts, no ads, and no internet permission: everything stays on your phone.
 - An optional lock-screen view, like a music player's.
 
 **Stats**
-- Streaks, a daily goal for each day of the week, and milestones.
-- A consistency grid, day, week and month charts, an hour-by-hour chart and insights.
-- Full history: edit or delete sessions. A Pomodoro's rounds are grouped into one card.
+- **Streaks:** days in a row with any focus, and your best run. A day only breaks the streak
+  once it's over, so today counts as soon as you focus.
+- **Daily goal:** a target for each day of the week, or none on days off. Today's progress
+  shows on the Timer screen. The goal streak counts days in a row that met their goal; days
+  without one are skipped, not breaks. Changing your goals never re-judges past days.
+- **Milestones:** total hours (1 to 1,000), day streaks (3 to 365), sessions saved (1 to
+  1,000) and goal streaks (3 to 100), celebrated when you reach them and listed in
+  Settings, with the date each was reached.
+- **Consistency grid:** every day of the past year, shaded by how long you focused, with
+  dots on days that met their goal and, if you like, a ring on the 1st of each month. Five
+  layouts: the
+  last 17 weeks, one strip of 52 weeks, two half-year strips, twelve month calendars, or
+  "Year in pixels" (a row per month). Tap a day for its total, sessions, longest session,
+  pickups, when you started and stopped, and time by category.
+- **Snapshot:** a day, week or month at a time, compared with the one before. A day shows
+  focus hour by hour; a week or month shows each day. Swipe back through them, or tap the
+  date to jump straight to one.
+- **Insights** for the shown period: number of sessions, average and longest session,
+  average pickups, your best weekday and peak hour, and time by category.
+- **History:** every session, which you can edit (date and time, minutes, pickups, category
+  and notes) or delete. A
+  Pomodoro's rounds are grouped into one card that opens to show each round.
 
 **Around the phone**
 - Home-screen widgets: Focus countdown, Pomodoro, Today's focus, Focus streak and
@@ -63,9 +110,16 @@ No accounts, no ads, and no internet permission: everything stays on your phone.
 - An introduction and a guided tour on first launch. The introduction can be replayed from
   Settings.
 
-<p align="center">
-  <img src="docs/screenshots/widget.png" width="200" alt="The Pomodoro widget on a home screen" />
-</p>
+## Built with
+
+- **Kotlin** and **Jetpack Compose**, with **Material 3** and its dynamic colour.
+- **Room** for the session history, and **DataStore** for settings.
+- **Glance** for the home-screen widgets.
+- A foreground service that keeps the timer running, and the accelerometer to tell when the
+  phone is face down.
+- A **baseline profile**, so a fresh install starts and scrolls smoothly.
+
+No analytics, ads or network libraries.
 
 ## Requirements
 
@@ -94,6 +148,15 @@ install one. It is not a key to publish with; see
 [app/keystore/README.md](app/keystore/README.md).
 
 The code is organised as described in [docs/architecture.md](docs/architecture.md).
+
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshots/timer.png" width="200" alt="The Timer screen in Countdown mode" />
+  <img src="docs/screenshots/pomodoro.png" width="200" alt="The Timer screen in Pomodoro mode" />
+  <img src="docs/screenshots/stats.png" width="200" alt="The Stats screen" />
+  <img src="docs/screenshots/settings.png" width="200" alt="The Settings screen" />
+</p>
 
 ## Privacy
 

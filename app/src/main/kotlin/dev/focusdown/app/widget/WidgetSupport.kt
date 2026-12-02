@@ -131,6 +131,15 @@ fun pomodoroTimelineBitmaps(plan: PomodoroPlan, widthPx: Int = 600, heightPx: In
     return focus.asAndroidBitmap() to breaks.asAndroidBitmap()
 }
 
+/** One white dot per round, a dot's width apart, for the Pomodoro widget to tint. */
+fun pomodoroRoundDotsBitmap(rounds: Int, dotPx: Int = 30): Bitmap {
+    val bitmap = ImageBitmap(dotPx * (2 * rounds - 1), dotPx)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(bitmap.width.toFloat(), dotPx.toFloat())) {
+        repeat(rounds) { i -> drawCircle(Color.White, dotPx / 2f, Offset(dotPx * (2 * i + 0.5f), dotPx / 2f)) }
+    }
+    return bitmap.asAndroidBitmap()
+}
+
 /** "1h 25m" / "25m", like the Stats screen. */
 fun formatWidgetDuration(context: Context, totalSeconds: Long): String {
     val hours = (totalSeconds / 3600).toInt()

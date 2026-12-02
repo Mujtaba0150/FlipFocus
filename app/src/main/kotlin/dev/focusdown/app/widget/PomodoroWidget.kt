@@ -119,6 +119,7 @@ class PomodoroWidget : GlanceAppWidget() {
             val timeline = remember(plan) {
                 plan?.let { pomodoroTimelineBitmaps(it).let { (focus, breaks) -> ImageProvider(focus) to ImageProvider(breaks) } }
             }
+            val dots = remember(plan?.rounds) { plan?.let { ImageProvider(pomodoroRoundDotsBitmap(it.rounds)) } }
             val tap = if (config != null) {
                 WidgetLaunch.startPomodoroIntent(context, appWidgetId, config)
             } else {
@@ -146,6 +147,19 @@ class PomodoroWidget : GlanceAppWidget() {
             // smaller widget would push its ends into the ring, so it's hidden.
             val showTimeline = timeline != null && size.width.value >= 110f && size.height.value >= 110f &&
                 plan != null && timelineReadable(plan, timelineWidth) && gap != null
+            // Without the timeline, something under the number still tells a Pomodoro widget from
+            // a Countdown one: a dot per round, or when they don't all fit inside the ring, the
+            // number of rounds ("×8"). Placed like the timeline, with a gap the ring leaves room for.
+            val ringDiameter = side - 2 * padding
+            val dotSize = (scaledFont * 0.15f).coerceAtLeast(3f)
+            val dotsWidth = (plan?.rounds ?: 0) * 2 * dotSize - dotSize
+            val dotsGap = if (plan == null || showTimeline) null else
+                timelineGap(settings.ring, ringDiameter, dotsWidth, dotSize, digitsHalf, scaledFont)
+            val roundsText = plan?.let { "\u00d7${it.rounds}" }
+            val roundsFont = (fontSize * 0.3f).coerceAtLeast(9f)
+            val roundsHeight = roundsFont * context.resources.configuration.fontScale * 0.72f
+            val roundsGap = if (plan == null || showTimeline || dotsGap != null) null else
+                timelineGap(settings.ring, ringDiameter, roundsHeight * 0.75f * roundsText!!.length, roundsHeight, digitsHalf, scaledFont)
             GlanceTheme(colors = colors) {
                 Box(
                     modifier = GlanceModifier
@@ -185,6 +199,34 @@ class PomodoroWidget : GlanceAppWidget() {
                             ),
                             maxLines = 1,
                         )
+                    }
+                    if (dotsGap != null && dots != null) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Spacer(modifier = GlanceModifier.height(((digitsHalf + dotsGap + dotSize / 2f) * 2f).dp))
+                            Image(
+                                provider = dots,
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(GlanceTheme.colors.primary),
+                                contentScale = ContentScale.FillBounds,
+                                modifier = GlanceModifier.width(dotsWidth.dp).height(dotSize.dp),
+                            )
+                        }
+                    } else if (roundsGap != null && roundsText != null) {
+                        // A text's line is taller than its digits, so it's centred on where the digits go.
+                        val line = roundsFont * context.resources.configuration.fontScale * 1.2f
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Spacer(modifier = GlanceModifier.height(((digitsHalf + roundsGap + roundsHeight / 2f) * 2f).dp))
+                            Text(
+                                text = roundsText,
+                                style = TextStyle(
+                                    color = GlanceTheme.colors.primary,
+                                    fontSize = roundsFont.sp,
+                                    textAlign = TextAlign.Center,
+                                ),
+                                maxLines = 1,
+                                modifier = GlanceModifier.height(line.dp),
+                            )
+                        }
                     }
                     if (showTimeline && timeline != null) {
                         // Centred on the ring like the number: a spacer twice its offset above

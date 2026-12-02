@@ -282,7 +282,7 @@
     <string name="timer_options">Timer options</string>
     <string name="timer_options_subtitle">Sounds, haptics, lock screen, automation</string>
     <string name="countdown">Countdown</string>
-    <string name="countdown_row_subtitle">Session defaults and quick-pick times</string>
+    <string name="countdown_row_subtitle">Presets, session defaults and its tile</string>
     <string name="categories">Categories</string>
     <string name="categories_row_subtitle">Add, rename or remove categories</string>
     <string name="appearance">Appearance</string>
@@ -519,11 +519,9 @@
     <string name="tour_settings_timer_options_title">Timer options</string>
     <string name="tour_settings_timer_options_body">The sound and vibration when a session ends, the timer on your lock screen, and letting apps like Tasker start sessions.</string>
     <string name="tour_settings_modes_title">Countdown and Pomodoro</string>
-    <string name="tour_settings_modes_body">Each mode has its own session defaults. Countdown also holds the quick-pick times; Pomodoro, its presets.</string>
+    <string name="tour_settings_modes_body">Each mode has its presets, session defaults and Quick Settings tile here.</string>
     <string name="tour_settings_categories_title">Categories</string>
     <string name="tour_settings_categories_body">What a session counts as. Add, rename or remove them, and drag them into any order.</string>
-    <string name="tour_settings_tile_title">Quick Settings tile</string>
-    <string name="tour_settings_tile_body">Add the Countdown and Pomodoro tiles to your phone\'s Quick Settings, and pick what a tap on each starts.</string>
     <string name="tour_settings_goals_title">Goals and reminders</string>
     <string name="tour_settings_goals_body">A focus goal for each day of the week, a nudge if you haven\'t focused yet or your streak is at risk, and the milestones you\'ve reached.</string>
     <string name="tour_settings_appearance_title">Make it yours</string>
@@ -579,7 +577,12 @@
     <!-- Quick Settings tile subtitle: minutes, then category. -->
     <string name="tile_subtitle">%1$d min · %2$s</string>
     <string name="tile_settings">Quick Settings tile</string>
-    <string name="tile_settings_subtitle">What a tap on each tile starts</string>
+    <string name="countdown_presets_subtitle">Quick-pick times on the Timer screen</string>
+    <string name="countdown_defaults_subtitle">Do Not Disturb, overtime and no pause</string>
+    <string name="countdown_tile_subtitle">What a tap on the Countdown tile starts</string>
+    <string name="pomodoro_presets_subtitle">Plans to pick from on the Timer screen</string>
+    <string name="pomodoro_defaults_subtitle">Do Not Disturb and no pause</string>
+    <string name="pomodoro_tile_row_subtitle">What a tap on the Pomodoro tile starts</string>
     <string name="pomodoro_tile_subtitle">%1$d min × %2$d · %3$s</string>
     <string name="pomodoro_tile_hint">Tap the Pomodoro tile to start this Pomodoro. Add it from your phone\'s Quick Settings edit screen, next to the Countdown one.</string>
     <string name="tile_settings_hint">Tap the tile to start this session. Long-press it to pick a different one first.</string>
@@ -632,7 +635,7 @@
     <string name="pomodoro_round_failed_body">You didn\'t put your phone back down in time, so this round wasn\'t logged. The rounds before it are saved.</string>
     <string name="pomodoro_retry_round">Retry round</string>
     <string name="pomodoro_done">Pomodoro complete</string>
-    <string name="pomodoro_settings_subtitle">Session defaults and presets</string>
+    <string name="pomodoro_settings_subtitle">Presets, session defaults and its tile</string>
     <string name="pomodoro_settings_hint">Shown on the Timer screen once Pomodoro is switched on. Each round is saved as its own session.</string>
     <string name="pomodoro_rounds_title">Rounds</string>
     <string name="number_range">%1$d to %2$d</string>

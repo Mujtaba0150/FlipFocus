@@ -389,7 +389,6 @@ private fun appTour() = SpotlightTour(
         ),
         SpotlightStep(listOf("settings.countdown", "settings.pomodoro"), R.string.tour_settings_modes_title, R.string.tour_settings_modes_body),
         SpotlightStep(listOf("settings.categories"), R.string.tour_settings_categories_title, R.string.tour_settings_categories_body),
-        SpotlightStep(listOf("settings.tile"), R.string.tour_settings_tile_title, R.string.tour_settings_tile_body),
         SpotlightStep(
             listOf("settings.goal", "settings.reminders", "settings.milestones"),
             R.string.tour_settings_goals_title,

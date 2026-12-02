@@ -124,6 +124,7 @@ import androidx.compose.material.icons.filled.DateRange
 import dev.focusdown.app.ui.components.SessionSetupForm
 import dev.focusdown.app.data.settings.TileDefaults
 import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.Tune
 import dev.focusdown.app.ui.components.ScreenTitle
 import dev.focusdown.app.ui.components.SectionLabel
 import dev.focusdown.app.ui.components.SettingsGroup
@@ -186,12 +187,17 @@ private const val REPO_URL = "https://github.com/Mujtaba0150/FaceDownOSS"
 private enum class SettingsPage(val parent: SettingsPage? = null) {
     MAIN,
     TIMER(MAIN),
-    TILE(MAIN),
     GOALS(MAIN),
     POMODORO(MAIN),
+    POMODORO_PRESETS(POMODORO),
+    POMODORO_DEFAULTS(POMODORO),
+    POMODORO_TILE(POMODORO),
     MILESTONES(MAIN),
     REMINDERS(MAIN),
     COUNTDOWN(MAIN),
+    COUNTDOWN_PRESETS(COUNTDOWN),
+    COUNTDOWN_DEFAULTS(COUNTDOWN),
+    COUNTDOWN_TILE(COUNTDOWN),
     CATEGORIES(MAIN),
     APPEARANCE(MAIN),
     APPEARANCE_THEME(APPEARANCE),
@@ -240,12 +246,33 @@ fun SettingsRoute(
                     onReplayIntro = { viewModel.update { it.copy(onboardingCompleted = false, toursSeen = emptySet()) } },
                 )
                 SettingsPage.TIMER -> TimerOptionsPage(current, viewModel, back)
-                SettingsPage.TILE -> TilePage(current, viewModel, back)
                 SettingsPage.GOALS -> DailyGoalPage(current, viewModel, back)
-                SettingsPage.POMODORO -> PomodoroPresetsPage(current, viewModel, back)
+                SettingsPage.POMODORO -> ModeMenuPage(
+                    title = stringResource(R.string.pomodoro),
+                    presetsSubtitle = stringResource(R.string.pomodoro_presets_subtitle),
+                    defaultsSubtitle = stringResource(R.string.pomodoro_defaults_subtitle),
+                    tileSubtitle = stringResource(R.string.pomodoro_tile_row_subtitle),
+                    onOpen = { page = it },
+                    pages = Triple(SettingsPage.POMODORO_PRESETS, SettingsPage.POMODORO_DEFAULTS, SettingsPage.POMODORO_TILE),
+                    onBack = back,
+                )
+                SettingsPage.POMODORO_PRESETS -> PomodoroPresetsPage(current, viewModel, back)
+                SettingsPage.POMODORO_DEFAULTS -> PomodoroDefaultsPage(current, viewModel, back)
+                SettingsPage.POMODORO_TILE -> PomodoroTilePage(current, viewModel, back)
                 SettingsPage.MILESTONES -> MilestonesPage(viewModel, back)
                 SettingsPage.REMINDERS -> RemindersPage(current, viewModel, back)
-                SettingsPage.COUNTDOWN -> CountdownPage(current, viewModel, back)
+                SettingsPage.COUNTDOWN -> ModeMenuPage(
+                    title = stringResource(R.string.countdown),
+                    presetsSubtitle = stringResource(R.string.countdown_presets_subtitle),
+                    defaultsSubtitle = stringResource(R.string.countdown_defaults_subtitle),
+                    tileSubtitle = stringResource(R.string.countdown_tile_subtitle),
+                    onOpen = { page = it },
+                    pages = Triple(SettingsPage.COUNTDOWN_PRESETS, SettingsPage.COUNTDOWN_DEFAULTS, SettingsPage.COUNTDOWN_TILE),
+                    onBack = back,
+                )
+                SettingsPage.COUNTDOWN_PRESETS -> CountdownPresetsPage(viewModel, back)
+                SettingsPage.COUNTDOWN_DEFAULTS -> CountdownDefaultsPage(current, viewModel, back)
+                SettingsPage.COUNTDOWN_TILE -> CountdownTilePage(current, viewModel, back)
                 SettingsPage.CATEGORIES -> CategoriesPage(viewModel, back)
                 SettingsPage.APPEARANCE -> AppearanceMenu(
                     viewModel = viewModel,
@@ -288,7 +315,6 @@ private fun MainPage(onNavigate: (SettingsPage) -> Unit, onReplayIntro: () -> Un
             SettingsRow(Icons.Filled.Timer, stringResource(R.string.countdown), stringResource(R.string.countdown_row_subtitle), onClick = { onNavigate(SettingsPage.COUNTDOWN) }, modifier = Modifier.spotlightTarget("settings.countdown"))
             SettingsRow(Icons.Filled.Repeat, stringResource(R.string.pomodoro), stringResource(R.string.pomodoro_settings_subtitle), onClick = { onNavigate(SettingsPage.POMODORO) }, modifier = Modifier.spotlightTarget("settings.pomodoro"))
             SettingsRow(Icons.Filled.Category, stringResource(R.string.categories), stringResource(R.string.categories_row_subtitle), onClick = { onNavigate(SettingsPage.CATEGORIES) }, modifier = Modifier.spotlightTarget("settings.categories"))
-            SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), stringResource(R.string.tile_settings_subtitle), onClick = { onNavigate(SettingsPage.TILE) }, modifier = Modifier.spotlightTarget("settings.tile"))
         }
 
         SectionLabel(stringResource(R.string.settings_section_goals))
@@ -717,56 +743,42 @@ private fun GoalDialog(title: String, initialMinutes: Int?, onSet: (Int) -> Unit
 
 // ---- Quick Settings tile ----------------------------------------------------------------
 
-/** What a tap on the Quick Settings tile starts; saved as it changes. */
+/** A mode's own menu: its presets, its session defaults and its Quick Settings tile. */
 @Composable
-private fun TilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
+private fun ModeMenuPage(
+    title: String,
+    presetsSubtitle: String,
+    defaultsSubtitle: String,
+    tileSubtitle: String,
+    /** The presets, session defaults and tile pages, in that order. */
+    pages: Triple<SettingsPage, SettingsPage, SettingsPage>,
+    onOpen: (SettingsPage) -> Unit,
+    onBack: () -> Unit,
+) {
+    Column {
+        SubPageHeader(title, subtitle = null, onBack = onBack)
+        Spacer(modifier = Modifier.height(8.dp))
+        SettingsGroup {
+            SettingsRow(Icons.Filled.Timer, stringResource(R.string.presets), presetsSubtitle, onClick = { onOpen(pages.first) })
+            SettingsRow(Icons.Filled.Tune, stringResource(R.string.session_defaults), defaultsSubtitle, onClick = { onOpen(pages.second) })
+            SettingsRow(Icons.Filled.TouchApp, stringResource(R.string.tile_settings), tileSubtitle, onClick = { onOpen(pages.third) })
+        }
+    }
+}
+
+/** What a tap on the Countdown Quick Settings tile starts; saved as it changes. */
+@Composable
+private fun CountdownTilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     val presets by viewModel.presetMinutes.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val tile = settings.tile
     val save = { change: (TileDefaults) -> TileDefaults -> viewModel.update { it.copy(tile = change(it.tile)) } }
 
-    // Two tiles, Countdown and Pomodoro, switched between as on the Timer screen.
-    var pomodoroTile by rememberSaveable { mutableStateOf(false) }
     Column {
-        SubPageHeader(stringResource(R.string.tile_settings), subtitle = null, onBack = onBack)
-        Spacer(modifier = Modifier.height(8.dp))
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            listOf(false, true).forEachIndexed { index, pomodoro ->
-                SegmentedButton(
-                    selected = pomodoroTile == pomodoro,
-                    onClick = { pomodoroTile = pomodoro },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
-                ) {
-                    Text(stringResource(if (pomodoro) R.string.pomodoro else R.string.mode_timer))
-                }
-            }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            stringResource(if (pomodoroTile) R.string.pomodoro_tile_hint else R.string.tile_settings_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 4.dp),
-        )
-        if (pomodoroTile) {
-            val pomodoro = settings.pomodoroTile
-            val savePomodoro = { change: (PomodoroTileDefaults) -> PomodoroTileDefaults -> viewModel.update { it.copy(pomodoroTile = change(it.pomodoroTile)) } }
-            PomodoroSetupForm(
-                plan = pomodoro.plan,
-                categoryId = pomodoro.categoryId,
-                dnd = pomodoro.dnd && viewModel.hasDndAccess(),
-                noPause = pomodoro.noPause,
-                presets = settings.pomodoroPresets,
-                categories = categories,
-                hasDndAccess = viewModel::hasDndAccess,
-                onOpenDndSettings = { context.startActivity(viewModel.dndAccessSettingsIntent()) },
-                onPlanChange = { plan -> savePomodoro { it.copy(plan = plan) } },
-                onCategoryChange = { id -> savePomodoro { it.copy(categoryId = id) } },
-                onDndChange = { on -> savePomodoro { it.copy(dnd = on) } },
-                onNoPauseChange = { on -> savePomodoro { it.copy(noPause = on) } },
-            )
-        } else SessionSetupForm(
+        SubPageHeader(stringResource(R.string.tile_settings), subtitle = stringResource(R.string.countdown), onBack = onBack)
+        TileHint(stringResource(R.string.tile_settings_hint))
+        SessionSetupForm(
             minutes = tile.minutes,
             categoryId = tile.categoryId,
             overtime = tile.overtime,
@@ -785,6 +797,45 @@ private fun TilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack
             onNoPauseChange = { on -> save { it.copy(noPause = on) } },
         )
     }
+}
+
+/** What a tap on the Pomodoro Quick Settings tile starts; saved as it changes. */
+@Composable
+private fun PomodoroTilePage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val categories by viewModel.categories.collectAsState()
+    val pomodoro = settings.pomodoroTile
+    val save = { change: (PomodoroTileDefaults) -> PomodoroTileDefaults -> viewModel.update { it.copy(pomodoroTile = change(it.pomodoroTile)) } }
+
+    Column {
+        SubPageHeader(stringResource(R.string.tile_settings), subtitle = stringResource(R.string.pomodoro), onBack = onBack)
+        TileHint(stringResource(R.string.pomodoro_tile_hint))
+        PomodoroSetupForm(
+            plan = pomodoro.plan,
+            categoryId = pomodoro.categoryId,
+            dnd = pomodoro.dnd && viewModel.hasDndAccess(),
+            noPause = pomodoro.noPause,
+            presets = settings.pomodoroPresets,
+            categories = categories,
+            hasDndAccess = viewModel::hasDndAccess,
+            onOpenDndSettings = { context.startActivity(viewModel.dndAccessSettingsIntent()) },
+            onPlanChange = { plan -> save { it.copy(plan = plan) } },
+            onCategoryChange = { id -> save { it.copy(categoryId = id) } },
+            onDndChange = { on -> save { it.copy(dnd = on) } },
+            onNoPauseChange = { on -> save { it.copy(noPause = on) } },
+        )
+    }
+}
+
+@Composable
+private fun TileHint(text: String) {
+    Spacer(modifier = Modifier.height(12.dp))
+    Text(
+        text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 4.dp),
+    )
 }
 
 // ---- Timer options ----------------------------------------------------------------------

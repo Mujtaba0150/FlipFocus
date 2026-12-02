@@ -89,17 +89,8 @@ internal fun PomodoroPresetsPage(settings: AppSettings, viewModel: SettingsViewM
     }
 
     Column {
-        SubPageHeader(stringResource(R.string.pomodoro), subtitle = null, onBack = onBack)
-
-        SessionDefaults(
-            viewModel = viewModel,
-            dnd = settings.pomodoroDndEnabled,
-            onDndChange = { on -> viewModel.update { it.copy(pomodoroDndEnabled = on) } },
-            noPause = settings.pomodoroNoPauseEnabled,
-            onNoPauseChange = { on -> viewModel.update { it.copy(pomodoroNoPauseEnabled = on) } },
-        )
-
-        SectionLabel(stringResource(R.string.presets))
+        SubPageHeader(stringResource(R.string.presets), subtitle = stringResource(R.string.pomodoro), onBack = onBack)
+        Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup {
             presets.forEachIndexed { index, plan ->
                 ManageRow(
@@ -135,18 +126,28 @@ internal fun PomodoroPresetsPage(settings: AppSettings, viewModel: SettingsViewM
     }
 }
 
+/** Pomodoro's session defaults: the switches a new Pomodoro starts with. */
+@Composable
+internal fun PomodoroDefaultsPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
+    Column {
+        SubPageHeader(stringResource(R.string.session_defaults), subtitle = stringResource(R.string.pomodoro), onBack = onBack)
+        SessionDefaults(
+            viewModel = viewModel,
+            dnd = settings.pomodoroDndEnabled,
+            onDndChange = { on -> viewModel.update { it.copy(pomodoroDndEnabled = on) } },
+            noPause = settings.pomodoroNoPauseEnabled,
+            onNoPauseChange = { on -> viewModel.update { it.copy(pomodoroNoPauseEnabled = on) } },
+        )
+    }
+}
+
 // ---- Countdown --------------------------------------------------------------------------
 
-/** Add / edit / remove the quick-pick durations shown on the Timer screen. */
+/** Countdown's session defaults: the switches a new Countdown starts with. */
 @Composable
-internal fun CountdownPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
-    val presets by viewModel.presetMinutes.collectAsState()
-    var adding by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<Int?>(null) }
-
+internal fun CountdownDefaultsPage(settings: AppSettings, viewModel: SettingsViewModel, onBack: () -> Unit) {
     Column {
-        SubPageHeader(stringResource(R.string.countdown), subtitle = null, onBack = onBack)
-
+        SubPageHeader(stringResource(R.string.session_defaults), subtitle = stringResource(R.string.countdown), onBack = onBack)
         SessionDefaults(
             viewModel = viewModel,
             dnd = settings.dndEnabled,
@@ -156,8 +157,19 @@ internal fun CountdownPage(settings: AppSettings, viewModel: SettingsViewModel, 
             overtime = settings.overtimeEnabled,
             onOvertimeChange = { on -> viewModel.update { it.copy(overtimeEnabled = on) } },
         )
+    }
+}
 
-        SectionLabel(stringResource(R.string.presets))
+/** Add / edit / remove the quick-pick durations shown on the Timer screen. */
+@Composable
+internal fun CountdownPresetsPage(viewModel: SettingsViewModel, onBack: () -> Unit) {
+    val presets by viewModel.presetMinutes.collectAsState()
+    var adding by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<Int?>(null) }
+
+    Column {
+        SubPageHeader(stringResource(R.string.presets), subtitle = stringResource(R.string.countdown), onBack = onBack)
+        Spacer(modifier = Modifier.height(16.dp))
         SettingsGroup {
             presets.forEach { minutes ->
                 ManageRow(
@@ -502,12 +514,11 @@ private fun SessionDefaults(
     val context = LocalContext.current
     var showDndAccessDialog by remember { mutableStateOf(false) }
 
-    SectionLabel(stringResource(R.string.session_defaults))
     Text(
         stringResource(R.string.session_defaults_hint),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp),
+        modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 12.dp),
     )
     SettingsGroup {
         SwitchRow(Icons.Outlined.DoNotDisturbOn, stringResource(R.string.do_not_disturb), stringResource(R.string.do_not_disturb_subtitle), dnd) { on ->

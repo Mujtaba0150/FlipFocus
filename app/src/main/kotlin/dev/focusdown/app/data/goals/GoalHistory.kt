@@ -46,18 +46,24 @@ class GoalHistory(context: Context) {
         save(new)
     }
 
-    /** Saves [goals] for the days after the last saved one, up to and including today. */
+    /**
+     * Saves [goals] for the days after the last saved one, up to and including today (today is
+     * saved again, so it follows the goals as they are now). Any day missing from the middle
+     * of the saved ones is filled in too, with the goal [GoalDays] gives it.
+     */
     private suspend fun save(goals: DailyGoals, today: LocalDate = LocalDate.now()) {
-        val last = dao.lastDate()?.let(LocalDate::parse)
-        if (last == null) {
+        val saved = dao.getAll().associate { LocalDate.parse(it.date) to it.goalSeconds }
+        val first = saved.keys.minOrNull()
+        if (first == null) {
             // Nothing saved before: the history starts the day a goal is first set.
             if (goals.isSet) dao.upsertAll(listOf(GoalDayEntity(today.toString(), goals.secondsFor(today))))
             return
         }
-        val from = minOf(last.plusDays(1), today)
-        val days = generateSequence(from) { it.plusDays(1) }
+        val known = GoalDays(saved, goals)
+        val days = generateSequence(minOf(first, today)) { it.plusDays(1) }
             .takeWhile { !it.isAfter(today) }
-            .map { GoalDayEntity(it.toString(), goals.secondsFor(it)) }
+            .filter { it == today || it !in saved }
+            .map { GoalDayEntity(it.toString(), if (it == today) goals.secondsFor(it) else known.secondsFor(it, today)) }
             .toList()
         dao.upsertAll(days)
     }

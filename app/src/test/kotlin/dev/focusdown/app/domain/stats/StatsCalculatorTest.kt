@@ -231,6 +231,28 @@ class StatsCalculatorTest {
     }
 
     @Test
+    fun `days missing from the saved goals still break the goal streak`() {
+        // Saved up to last Friday week (as a restored backup would leave it), then today; the
+        // days in between weren't saved and nobody focused on them.
+        val restored = savedGoals(weekdayGoals, today.minusDays(30), today.minusDays(8)).saved
+        val goals = GoalDays(restored + (today to 0L), weekdayGoals)
+        // The last saved Monday..Friday (Nov 2..6) all met their goal.
+        val sessions = (9L..13L).map { session(today.minusDays(it), 9, 60) }
+        val stats = StatsCalculator.calculate(sessions, today, zone, goals)
+        assertEquals(0, stats.currentGoalStreakDays)
+        assertEquals(5, stats.bestGoalStreakDays)
+    }
+
+    @Test
+    fun `a missing day takes the goal its weekday last had`() {
+        val restored = savedGoals(weekdayGoals, today.minusDays(30), today.minusDays(13)).saved
+        val goals = GoalDays(restored + (today to 0L), DailyGoals(List(7) { 120 }))
+        assertEquals(3_600L, goals.secondsFor(today.minusDays(5), today)) // a Tuesday
+        assertEquals(0L, goals.secondsFor(today.minusDays(1), today)) // a Saturday
+        assertEquals(0L, goals.secondsFor(today.minusDays(40), today)) // before goals were set
+    }
+
+    @Test
     fun `with nothing saved only today has a goal`() {
         val monday = today.plusDays(1)
         val goals = GoalDays(current = weekdayGoals)

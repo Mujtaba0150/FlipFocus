@@ -38,8 +38,14 @@ data class DailyGoals(val minutesByWeekday: List<Int> = List(7) { 0 }) {
  * The goal each day had: [saved] days keep the goal they were saved with, so changing the
  * goals never re-judges them. Days after the last saved one use the [current] goals (they'd
  * be saved with those), and days before goals were first set have none.
+ *
+ * A day missing from the middle of the saved ones (say, a restore brought back the history
+ * up to a date while a later day was already saved) had the goals of the days before it: it
+ * takes the goal its weekday last had. Treating it as a day without a goal would skip it, so
+ * a goal streak would carry on over days nobody focused.
  */
 data class GoalDays(val saved: Map<LocalDate, Long> = emptyMap(), val current: DailyGoals = DailyGoals.NONE) {
+    private val firstSaved: LocalDate? = saved.keys.minOrNull()
     private val lastSaved: LocalDate? = saved.keys.maxOrNull()
 
     /** The goal for [date] in seconds, or 0 if it had none. */
@@ -47,7 +53,21 @@ data class GoalDays(val saved: Map<LocalDate, Long> = emptyMap(), val current: D
         saved[date]?.let { return it }
         // Nothing saved yet: only today follows the current goals.
         val after = lastSaved ?: today.minusDays(1)
-        return if (date.isAfter(after)) current.secondsFor(date) else 0L
+        if (date.isAfter(after)) return current.secondsFor(date)
+        val first = firstSaved ?: return 0L
+        if (date.isBefore(first)) return 0L
+        // A gap: the same weekday's last saved goal, or failing that the last saved day's.
+        var week = date.minusWeeks(1)
+        while (!week.isBefore(first)) {
+            saved[week]?.let { return it }
+            week = week.minusWeeks(1)
+        }
+        var day = date.minusDays(1)
+        while (!day.isBefore(first)) {
+            saved[day]?.let { return it }
+            day = day.minusDays(1)
+        }
+        return 0L
     }
 
     fun isMet(date: LocalDate, today: LocalDate, seconds: Long): Boolean =

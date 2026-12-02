@@ -550,7 +550,8 @@ class FocusForegroundService : LifecycleService() {
     }
 
     /**
-     * The lock screen's buttons: Pause or Resume, and Give up (End once it can't fail). Those two
+     * The lock screen's buttons: Pause or Resume (not in No pause mode), and Give up (End once
+     * it can't fail). Those two
      * ask first there, so here they open the app on the same question.
      */
     private fun addSessionActions(builder: NotificationCompat.Builder, phase: TimerPhase) {
@@ -563,6 +564,8 @@ class FocusForegroundService : LifecycleService() {
         }
         when {
             phase is TimerPhase.Paused -> builder.addAction(0, getString(R.string.resume), serviceAction(ACTION_RESUME))
+            // No pause mode: no Pause button here either.
+            !engine.pauseAllowed.value -> Unit
             phase is TimerPhase.WaitingToStart -> builder.addAction(0, getString(R.string.stay_paused), serviceAction(ACTION_PAUSE))
             else -> builder.addAction(0, getString(R.string.pause), serviceAction(ACTION_PAUSE))
         }

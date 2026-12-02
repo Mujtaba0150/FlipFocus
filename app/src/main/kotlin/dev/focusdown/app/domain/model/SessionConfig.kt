@@ -12,10 +12,8 @@ data class SessionConfig(
     /** Whether DND should be toggled on while this session is face-down. Read by the DND controller, not the engine. */
     val dndEnabled: Boolean,
     /**
-     * "No pause" mode: once the session has started, picking the phone up never pauses,
-     * fails or ends it — pickups are still counted, but the timer keeps running regardless
-     * of orientation. The session only ends at its target (overtime off), via End Session,
-     * or via Give Up.
+     * "No pause" mode: the session can't be paused, and the Pause button is left out
+     * everywhere. Pickups work as in any session.
      */
     val noPauseEnabled: Boolean = false,
     /**

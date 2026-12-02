@@ -57,8 +57,8 @@
     <string name="overtime_tooltip">Once the countdown ends, keep counting until you pick your phone back up to finish</string>
     <string name="dnd_toggle_description">Do Not Disturb while focused</string>
     <string name="dnd_tooltip">Silence notifications automatically while your phone is face down</string>
-    <string name="pause_toggle_tooltip">Pause on pickup — turn off for No pause mode, where the timer keeps running when you lift your phone</string>
-    <string name="pause_toggle_on_description">Pause when lifted</string>
+    <string name="pause_toggle_tooltip">Pause button — turn off for No pause mode, which hides it so the session can\'t be paused</string>
+    <string name="pause_toggle_on_description">Pause button shown</string>
     <string name="no_pause_toggle_on_description">No pause mode on</string>
     <string name="start">Start</string>
     <string name="start_tooltip">Begin the session with the selected duration and settings</string>
@@ -87,7 +87,7 @@
     <string name="resuming">Resuming</string>
     <string name="resuming_detail">Flip your phone face down to carry on</string>
     <string name="phone_lifted">Phone lifted</string>
-    <string name="phone_lifted_detail">No pause mode is on — the timer keeps running</string>
+    <string name="phone_lifted_detail">The test keeps running anyway</string>
     <string name="freehand">Freehand</string>
     <string name="pickup_ends_session">Picking your phone up ends the session</string>
     <string name="timer_in_progress">Timer in progress</string>
@@ -317,7 +317,7 @@
     <string name="do_not_disturb_subtitle">Silence interruptions while face down</string>
     <string name="overtime_subtitle">Keep counting after the target until you pick up</string>
     <string name="no_pause_mode">No pause mode</string>
-    <string name="no_pause_mode_subtitle">Lifting the phone never pauses or fails the session</string>
+    <string name="no_pause_mode_subtitle">Hides the Pause button, so the session can\'t be paused</string>
     <string name="dnd_access_body_settings">FaceDown OSS needs Do Not Disturb access to silence notifications during a session.</string>
 
     <!-- Settings: durations & categories -->
@@ -463,7 +463,7 @@
     <string name="onboarding_how_freehand_title">Freehand</string>
     <string name="onboarding_how_freehand_body">No target — tap ∞ and it runs until you pick your phone up.</string>
     <string name="onboarding_how_pause_title">Pause, or No pause</string>
-    <string name="onboarding_how_pause_body">Pause whenever you need to, or switch on No pause mode so lifting your phone never stops the clock.</string>
+    <string name="onboarding_how_pause_body">Pause whenever you need to, or switch on No pause mode to hide the Pause button when it\'s too tempting.</string>
     <string name="onboarding_how_pomodoro_title">Pomodoro</string>
     <string name="onboarding_how_pomodoro_body">Focus rounds with breaks between. Use your phone on a break, then flip it to start the next round. Each round is saved as its own session.</string>
     <string name="onboarding_permissions_title">A few permissions</string>

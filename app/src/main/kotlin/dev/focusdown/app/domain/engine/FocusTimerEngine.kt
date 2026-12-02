@@ -50,9 +50,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  *    orientation is ignored entirely. [resume] waits up to [startupGracePeriodSeconds] for the
  *    phone to go face down again (no pickup counted); if it doesn't, the session simply stays
  *    paused rather than failing.
- *  - **No-pause mode** ([SessionConfig.noPauseEnabled]): after the initial flip, the clock
- *    keeps running whatever the orientation. Each face-down → face-up transition still counts
- *    as a pickup, but never pauses, fails or ends the session.
+ *  - **No pause mode** ([SessionConfig.noPauseEnabled]): the session can't be paused —
+ *    [pause] does nothing, and the screens leave out the Pause button ([pauseAllowed]). It
+ *    otherwise runs by the rules above: a pickup still starts the grace period, and so on.
+ *  - **The onboarding test drive** ([SessionConfig.practice]): after the initial flip, the
+ *    clock keeps running whatever the orientation, so lifting the phone mid-test just lets it
+ *    finish. Each pickup is still counted.
  *
  * [SessionResult.focusedSeconds] only ever counts face-down ticks — a pickup caught
  * mid-tick doesn't get credited for that partial second, and grace-period seconds are
@@ -71,6 +74,10 @@ class FocusTimerEngine(
 ) {
     private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
     val phase: StateFlow<TimerPhase> = mutablePhase.asStateFlow()
+
+    private val mutablePauseAllowed = MutableStateFlow(true)
+    /** Whether the current session can be paused: `false` in No pause mode. */
+    val pauseAllowed: StateFlow<Boolean> = mutablePauseAllowed.asStateFlow()
 
     private val orientationState: StateFlow<OrientationState> = orientationFlow.stateIn(
         scope = scope,
@@ -95,6 +102,7 @@ class FocusTimerEngine(
             "targetSeconds must be positive, or null for freehand"
         }
         runJob?.cancel()
+        mutablePauseAllowed.value = !config.noPauseEnabled
         elapsedSeconds = 0L
         pickupCount = 0
         sessionStartedAtMillis = nowMillis()
@@ -106,10 +114,11 @@ class FocusTimerEngine(
     /**
      * Freezes the clock. Allowed while running, during a grace period, or while waiting for
      * the phone to go back down after a resume — i.e. whenever the person can actually see
-     * and tap the screen mid-session.
+     * and tap the screen mid-session. Never in No pause mode.
      */
     fun pause() {
         val config = activeConfig ?: return
+        if (config.noPauseEnabled) return
         val current = mutablePhase.value
         val pausable = current is TimerPhase.Running ||
             current is TimerPhase.GracePeriod ||
@@ -198,8 +207,8 @@ class FocusTimerEngine(
         // Pomodoro round can wait a long while for that flip after its break.
         if (!resuming) sessionStartedAtMillis = nowMillis()
 
-        if (config.noPauseEnabled) {
-            runNoPauseLoop(config, category)
+        if (config.practice) {
+            runPracticeLoop(config, category)
             return
         }
 
@@ -268,7 +277,8 @@ class FocusTimerEngine(
      * child coroutine watches orientation purely to count pickups and keep
      * [TimerPhase.Running.isFaceDown] current for the UI.
      */
-    private suspend fun runNoPauseLoop(config: SessionConfig, category: SessionCategory) = coroutineScope {
+    /** The test drive's run: the clock keeps going whatever the orientation, counting pickups. */
+    private suspend fun runPracticeLoop(config: SessionConfig, category: SessionCategory) = coroutineScope {
         val targetSeconds = config.targetSeconds
 
         val watcher = launch {

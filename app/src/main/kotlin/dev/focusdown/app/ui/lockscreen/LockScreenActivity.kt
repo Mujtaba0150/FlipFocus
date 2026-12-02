@@ -106,6 +106,7 @@ class LockScreenActivity : ComponentActivity() {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     val svc = service ?: return@Surface
                     val phase by svc.engine.phase.collectAsState()
+                    val pauseAllowed by svc.engine.pauseAllowed.collectAsState()
                     LaunchedEffect(phase) {
                         // The session is over — the result is waiting in the app.
                         if (phase is TimerPhase.Idle || phase is TimerPhase.Completed || phase is TimerPhase.Failed) finish()
@@ -114,7 +115,7 @@ class LockScreenActivity : ComponentActivity() {
                         Box(modifier = Modifier.weight(1f)) {
                             LockScreenSession(
                                 phase = phase,
-                                onPause = svc::pause,
+                                onPause = if (pauseAllowed) svc::pause else null,
                                 onResume = svc::resume,
                                 onGiveUp = svc::giveUp,
                                 onEndSession = svc::endSession,

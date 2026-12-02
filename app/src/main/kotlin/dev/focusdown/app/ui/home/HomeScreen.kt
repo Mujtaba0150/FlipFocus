@@ -128,6 +128,7 @@ fun HomeRoute(
     val overtimeEnabled by viewModel.overtimeEnabled.collectAsState()
     val dndEnabled by viewModel.dndEnabled.collectAsState()
     val noPauseEnabled by viewModel.noPauseEnabled.collectAsState()
+    val pauseAllowed by viewModel.pauseAllowed.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val categories by viewModel.categories.collectAsState()
     val presetMinutes by viewModel.presetMinutes.collectAsState()
@@ -174,7 +175,7 @@ fun HomeRoute(
         onFreehandSelected = viewModel::startFreehand,
         onGiveUp = viewModel::giveUp,
         onEndSession = viewModel::endSession,
-        onPause = viewModel::pause,
+        onPause = if (pauseAllowed) viewModel::pause else null,
         onResume = viewModel::resume,
         onDismissResult = viewModel::dismissResult,
         isPractice = isPractice,
@@ -258,7 +259,8 @@ private fun HomeScreen(
     onFreehandSelected: () -> Unit,
     onGiveUp: () -> Unit,
     onEndSession: () -> Unit,
-    onPause: () -> Unit,
+    /** `null` in No pause mode: there's no Pause button. */
+    onPause: (() -> Unit)?,
     onResume: () -> Unit,
     onDismissResult: () -> Unit,
     isPractice: Boolean,
@@ -1150,7 +1152,8 @@ private sealed interface SessionUiState {
 @Composable
 private fun SessionContent(
     state: SessionUiState,
-    onPause: () -> Unit,
+    /** `null` in No pause mode: there's no Pause button. */
+    onPause: (() -> Unit)?,
     onResume: () -> Unit,
     onGiveUp: () -> Unit,
     onEndSession: () -> Unit,
@@ -1301,7 +1304,8 @@ private fun SessionContent(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 val isPaused = state is SessionUiState.Paused
-                Box(
+                // No pause mode leaves the button out; Give up / End then fills the row.
+                if (onPause != null) Box(
                     modifier = Modifier
                         .weight(1f)
                         .height(56.dp),
@@ -1421,7 +1425,8 @@ private fun SessionContent(
 @Composable
 internal fun LockScreenSession(
     phase: TimerPhase,
-    onPause: () -> Unit,
+    /** `null` in No pause mode: there's no Pause button. */
+    onPause: (() -> Unit)?,
     onResume: () -> Unit,
     onGiveUp: () -> Unit,
     onEndSession: () -> Unit,

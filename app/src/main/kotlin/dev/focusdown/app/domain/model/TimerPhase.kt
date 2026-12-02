@@ -33,8 +33,8 @@ sealed interface TimerPhase {
      * @param targetSeconds `null` in freehand mode.
      * @param canFail `true` only while there's still a target ahead that hasn't been reached
      *   yet — drives whether the UI shows "Give Up" (true) or "End Session" (false).
-     * @param isFaceDown always `true` outside no-pause mode (a pickup leaves this state);
-     *   in no-pause mode the timer keeps running while lifted, and this says so.
+     * @param isFaceDown always `true` outside the onboarding test drive (a pickup leaves this
+     *   state); in the test drive the timer keeps running while lifted, and this says so.
      */
     data class Running(
         val elapsedSeconds: Long,

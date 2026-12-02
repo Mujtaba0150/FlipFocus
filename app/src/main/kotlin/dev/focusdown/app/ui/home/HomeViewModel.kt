@@ -133,6 +133,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         .flatMapLatest { it?.service?.goalReached ?: flowOf(false) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** Whether the running session can be paused: `false` in No pause mode. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pauseAllowed: StateFlow<Boolean> = connectedBinder
+        .flatMapLatest { it?.service?.engine?.pauseAllowed ?: flowOf(true) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+
     /** The running Pomodoro, `null` outside one. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val pomodoro: StateFlow<PomodoroState?> = connectedBinder
@@ -289,7 +295,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
                 targetSeconds = PRACTICE_SECONDS,
                 overtimeEnabled = false,
                 dndEnabled = false,
-                // Lifting the phone mid-test doesn't pause or fail it — it just finishes.
+                // Lifting the phone mid-test doesn't pause or fail it (the engine runs a test
+                // drive that way), and it can't be paused.
                 noPauseEnabled = true,
                 practice = true,
             ),

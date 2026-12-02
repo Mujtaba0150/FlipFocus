@@ -33,14 +33,13 @@ No accounts, no ads, and no internet permission: everything stays on your phone.
 Only time spent face down counts. The seconds the phone is up, paused or waiting to be put
 back are never added to your focus time.
 
-**When it can't fail.** Some sessions have no target to fail:
-- In **Freehand**, and in **Overtime** once the target is reached, picking the phone up ends
-  the session straight away and saves the time so far. There's no 10-second countdown.
-- In **No pause** mode, the clock keeps running whatever you do with the phone. Pickups are
-  still counted, but they never pause, fail or end the session.
+**When it can't fail.** In **Freehand**, and in **Overtime** once the target is reached,
+there's no target left to fail: picking the phone up ends the session straight away and saves
+the time so far. There's no 10-second countdown.
 
 **Pausing.** A paused session ignores the phone entirely. When you resume, you have 5 seconds
-to put it face down again; if you don't, it simply stays paused.
+to put it face down again; if you don't, it simply stays paused. If pausing is too tempting,
+**No pause** mode hides the Pause button, so a session can't be paused.
 
 **Giving up and ending.** **Give up** abandons a session and saves nothing. **End** stops a
 session that can no longer fail (Freehand, or Overtime past the target) and saves it.
@@ -57,7 +56,7 @@ as a pickup, so a slightly uneven table is fine.
   Each break can be made 5 minutes longer once.
 - **Freehand:** no target; it counts until you pick the phone up.
 - **Overtime:** keep counting after the target until you pick the phone up.
-- **Pause**, or **No pause** mode, where lifting the phone never pauses or fails the session.
+- **Pause**, or **No pause** mode, which hides the Pause button so a session can't be paused.
 - **Do Not Disturb** while face down, switched back off afterwards.
 - **Categories** for what you're focusing on, and notes on each session.
 

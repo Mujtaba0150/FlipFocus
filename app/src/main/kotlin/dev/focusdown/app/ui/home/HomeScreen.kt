@@ -1387,8 +1387,10 @@ private fun SessionContent(
         },
     )
 
-    if (showGiveUpConfirmation && lockScreen) {
-        // A phone in a pocket can tap twice; it can't hold a button down for over a second.
+    if (showGiveUpConfirmation && (canFail || lockScreen)) {
+        // Giving up always takes a hold, so it can't happen on an impulse or a stray tap: a
+        // phone in a pocket can tap twice, but it can't hold a button down for over a second.
+        // On the lock screen, ending a session that can't fail takes a hold too.
         AlertDialog(
             onDismissRequest = { showGiveUpConfirmation = false },
             title = { Text(stringResource(if (canFail) R.string.give_up_title else R.string.end_session_title)) },
@@ -1409,7 +1411,8 @@ private fun SessionContent(
             },
         )
     } else if (showGiveUpConfirmation) {
-        // Ending (past the target, or Freehand) is only asked about when it comes from the notification.
+        // Ending (past the target, or Freehand) in the app is only asked about when it comes
+        // from the notification, and a tap is enough.
         AlertDialog(
             onDismissRequest = { showGiveUpConfirmation = false },
             title = { Text(stringResource(if (canFail) R.string.give_up_title else R.string.end_session_title)) },

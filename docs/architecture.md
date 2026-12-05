@@ -52,8 +52,8 @@ The screens bind to it and read its state as `StateFlow`s.
   snapshots that backups are made from.
 - **`settings/`** holds every setting in one `AppSettings` class, stored with DataStore by
   `SettingsRepository`.
-- **`sensor/OrientationSensorSource`** turns the accelerometer into face-up / face-down
-  readings.
+- **`sensor/OrientationSensorSource`** turns the accelerometer, and the proximity sensor
+  where there is one, into face-up / face-down readings.
 - **`dnd/`**, **`goals/`** and **`backup/`** handle Do Not Disturb, the saved daily goals,
   and backup, restore and export.
 

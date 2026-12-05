@@ -51,7 +51,9 @@ without the phone-state permission, so there a call counts as a pickup.
 session that can no longer fail (Freehand, or Overtime past the target) and saves it.
 
 "Face down" means the screen facing the floor: the phone can tilt a little without counting
-as a pickup, so a slightly uneven table is fine.
+as a pickup, so a slightly uneven table is fine. On phones with a proximity sensor, the screen
+also has to be covered, as it is lying on a table, so holding the phone upside down to use it
+counts as picking it up.
 
 ## Features
 
@@ -125,8 +127,8 @@ as a pickup, so a slightly uneven table is fine.
 - **Kotlin** and **Jetpack Compose**, with **Material 3** and its dynamic colour.
 - **Room** for the session history, and **DataStore** for settings.
 - **Glance** for the home-screen widgets.
-- A foreground service that keeps the timer running, and the accelerometer to tell when the
-  phone is face down.
+- A foreground service that keeps the timer running, and the accelerometer and proximity
+  sensor to tell when the phone is face down.
 - A **baseline profile**, so a fresh install starts and scrolls smoothly.
 
 No analytics, ads or network libraries.

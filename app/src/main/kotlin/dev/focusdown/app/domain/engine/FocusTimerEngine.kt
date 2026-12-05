@@ -71,6 +71,12 @@ class FocusTimerEngine(
     val gracePeriodSeconds: Int = DEFAULT_GRACE_PERIOD_SECONDS,
     val startupGracePeriodSeconds: Int = DEFAULT_STARTUP_GRACE_PERIOD_SECONDS,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    /**
+     * A steady clock that keeps counting while the phone sleeps (on Android,
+     * `SystemClock.elapsedRealtime`). Focus time is measured with it, so a tick that fires late
+     * because the CPU was asleep still credits the time that really passed.
+     */
+    private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private val mutablePhase = MutableStateFlow<TimerPhase>(TimerPhase.Idle)
     val phase: StateFlow<TimerPhase> = mutablePhase.asStateFlow()
@@ -98,6 +104,8 @@ class FocusTimerEngine(
     // that endSession()/giveUp(), called from outside the run loop's own coroutine, can
     // read the latest values.
     private var elapsedSeconds = 0L
+    /** Face-down time in milliseconds; [elapsedSeconds] is its whole seconds. */
+    private var elapsedMillis = 0L
     private var pickupCount = 0
     private var sessionStartedAtMillis = 0L
     private var activeConfig: SessionConfig? = null
@@ -112,6 +120,7 @@ class FocusTimerEngine(
         mutablePauseAllowed.value = !config.noPauseEnabled
         mutableStartMissed.value = false
         elapsedSeconds = 0L
+        elapsedMillis = 0L
         pickupCount = 0
         sessionStartedAtMillis = nowMillis()
         activeConfig = config
@@ -242,18 +251,28 @@ class FocusTimerEngine(
                 mutablePhase.value = TimerPhase.Running(elapsedSeconds, targetSeconds, canFail)
 
                 // Race the tick against a pickup so a flip mid-second registers instantly.
-                val flippedMidTick = awaitOrientationChange(OrientationState.FACE_UP, tickIntervalMillis)
+                val tickStarted = clockMillis()
+                val untilNextSecond = tickIntervalMillis - elapsedMillis % tickIntervalMillis
+                val flippedMidTick = awaitOrientationChange(OrientationState.FACE_UP, untilNextSecond)
                 if (!flippedMidTick) {
-                    elapsedSeconds += 1
+                    // Credit the time that really passed: with the CPU asleep, a tick can fire
+                    // long after it was due, and counting it as one second made sessions drag.
+                    elapsedMillis += (clockMillis() - tickStarted).coerceAtLeast(0L)
+                    elapsedSeconds = elapsedMillis / tickIntervalMillis
 
                     val justReachedTarget = targetSeconds != null && elapsedSeconds >= targetSeconds
                     if (justReachedTarget && !config.overtimeEnabled) {
+                        // A late tick can overshoot; the session is exactly its target.
+                        elapsedSeconds = targetSeconds!!
+                        elapsedMillis = elapsedSeconds * tickIntervalMillis
                         emitCompleted(targetSeconds, category)
                         return
                     }
+                } else {
+                    // A pickup mid-tick: the partial second isn't credited, and the next
+                    // iteration drops straight into the grace period below.
+                    elapsedMillis = elapsedSeconds * tickIntervalMillis
                 }
-                // If it did flip mid-tick, the partial second isn't credited; the next
-                // iteration drops straight into the grace period below.
             } else {
                 pickupCount += 1
 

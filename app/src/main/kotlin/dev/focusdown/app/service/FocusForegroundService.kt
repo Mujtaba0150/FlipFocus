@@ -21,6 +21,8 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -93,7 +95,11 @@ class FocusForegroundService : LifecycleService() {
     private val goalHistory by lazy { GoalHistory(this) }
 
     val engine: FocusTimerEngine by lazy {
-        FocusTimerEngine(scope = lifecycleScope, orientationFlow = orientationSource.observe())
+        FocusTimerEngine(
+            scope = lifecycleScope,
+            orientationFlow = orientationSource.observe(),
+            clockMillis = SystemClock::elapsedRealtime,
+        )
     }
 
     private var activeConfig: SessionConfig? = null
@@ -141,6 +147,25 @@ class FocusForegroundService : LifecycleService() {
 
     private val pickupWarning by lazy { PickupWarning(this) }
 
+    /**
+     * Keeps the CPU awake while a session or break is under way. Without it the phone sleeps
+     * with the screen off: the timer falls behind, the end alert comes late and pickups go
+     * unnoticed. Renewed on every update, so it lapses by itself if a session gets stuck.
+     */
+    private val wakeLock by lazy {
+        getSystemService(PowerManager::class.java)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FlipFocus:session")
+            .apply { setReferenceCounted(false) }
+    }
+
+    private fun keepAwake(awake: Boolean) {
+        if (awake) {
+            wakeLock.acquire(WAKE_LOCK_TIMEOUT_MILLIS)
+        } else if (wakeLock.isHeld) {
+            wakeLock.release()
+        }
+    }
+
     /** The session was paused for a call, so it resumes when the call ends. */
     private var pausedForCall = false
     private var callMode = AudioManager.MODE_NORMAL
@@ -159,7 +184,12 @@ class FocusForegroundService : LifecycleService() {
             engine.phase.collect { phase -> onPhaseChanged(phase) }
         }
         lifecycleScope.launch {
-            pomodoro.state.collect { state -> if (state?.stage == PomodoroStage.BREAK) showBreak(state) }
+            pomodoro.state.collect { state ->
+                if (state?.stage == PomodoroStage.BREAK) {
+                    keepAwake(true)
+                    showBreak(state)
+                }
+            }
         }
         lifecycleScope.launch {
             settingsRepository.settings.collect {
@@ -184,6 +214,7 @@ class FocusForegroundService : LifecycleService() {
     }
 
     override fun onDestroy() {
+        keepAwake(false)
         pickupWarning.stop()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
@@ -393,6 +424,7 @@ class FocusForegroundService : LifecycleService() {
         // A Pomodoro counts as under way from its first round to its end, breaks included.
         val active = (phase !is TimerPhase.Idle && phase !is TimerPhase.Completed && phase !is TimerPhase.Failed) ||
             pomodoro.state.value != null
+        keepAwake(active)
         val heldReminders = synchronized(reminderLock) {
             val ended = sessionActive && !active
             sessionActive = active
@@ -719,6 +751,9 @@ class FocusForegroundService : LifecycleService() {
     }
 
     companion object {
+        /** How long the wake lock lasts unless renewed; every update during a session renews it. */
+        private const val WAKE_LOCK_TIMEOUT_MILLIS = 60 * 60 * 1000L
+
         /** A session is under way: a Pomodoro from its first round to its end, breaks included. */
         @Volatile
         var sessionActive = false

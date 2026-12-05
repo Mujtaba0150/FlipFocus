@@ -28,6 +28,7 @@ class FocusTimerEngineTest {
         gracePeriodSeconds = gracePeriodSeconds,
         startupGracePeriodSeconds = startupGracePeriodSeconds,
         nowMillis = { 0L },
+        clockMillis = { testScheduler.currentTime },
     )
 
     @Test
@@ -58,6 +59,31 @@ class FocusTimerEngineTest {
         advanceTimeBy(4_000) // 3s grace period fully expires, still face up
 
         assertEquals(TimerPhase.Failed(2, 60), engine.phase.value)
+    }
+
+    @Test
+    fun `a tick that fires late, as after the CPU slept, credits the time that really passed`() = runTest {
+        val orientation = MutableStateFlow(OrientationState.FACE_DOWN)
+        var slept = 0L
+        val engine = FocusTimerEngine(
+            scope = TestScope(StandardTestDispatcher(testScheduler)),
+            orientationFlow = orientation,
+            nowMillis = { 0L },
+            clockMillis = { testScheduler.currentTime + slept },
+        )
+
+        engine.start(SessionConfig(targetSeconds = 1500, overtimeEnabled = false, dndEnabled = false), testCategory)
+        advanceTimeBy(2_500)
+        slept = 600_000 // the phone slept through ten minutes of this tick
+        advanceTimeBy(1_000)
+
+        assertEquals(TimerPhase.Running(603, 1500, canFail = true), engine.phase.value)
+
+        // Sleeping past the end saves the session as exactly its target, not more.
+        slept += 3_600_000
+        advanceTimeBy(1_000)
+        val done = engine.phase.value as TimerPhase.Completed
+        assertEquals(1500L, done.result.focusedSeconds)
     }
 
     @Test

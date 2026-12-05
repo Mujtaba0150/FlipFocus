@@ -38,7 +38,8 @@ uninstalled.
 | Alarms & reminders (`SCHEDULE_EXACT_ALARM`) | Sends reminders at the time you set. Without it, Android may send them up to an hour late. |
 | Run at startup (`RECEIVE_BOOT_COMPLETED`) | Sets reminders up again after the phone restarts. |
 | Vibration (`VIBRATE`) | Buzzes when a session reaches its target or a break ends, after a pickup if you turn that on, and when automation sets up a session. |
-| Network state, wake lock (`ACCESS_NETWORK_STATE`, `WAKE_LOCK`) | Added by WorkManager, which the home-screen widgets use to update. They can't be used to go online. |
+| Keep awake (`WAKE_LOCK`) | Keeps the phone's processor running during a session or break, so the timer stays on time with the screen off. Also used by WorkManager, which updates the home-screen widgets. |
+| Network state (`ACCESS_NETWORK_STATE`) | Added by WorkManager. It can't be used to go online. |
 
 The optional ones (Do Not Disturb, Display over other apps, Alarms & reminders) are only
 asked for when you turn on the feature that needs them.

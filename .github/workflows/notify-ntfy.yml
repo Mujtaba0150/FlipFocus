@@ -1,0 +1,84 @@
+name: Notify on issue and PR activity
+
+# Sends an ntfy notification when an issue or PR is opened, or a comment on one is posted or
+# edited. The topic is the NTFY_TOPIC secret, so it isn't public. Activity by the repo's
+# owner is skipped.
+#
+# PRs from forks use pull_request_target, which runs with the secret. It's safe here because
+# this workflow never checks out or runs the PR's code. Inline code comments and reviews on a
+# PR from a fork don't get secrets (GitHub has no _target variant for them), so those can't
+# notify: the job says so in its log and passes.
+on:
+  issues:
+    types: [opened]
+  pull_request_target:
+    types: [opened]
+  issue_comment: # Conversation comments, on issues and PRs alike
+    types: [created, edited]
+  pull_request_review_comment: # Inline comments on lines of code
+    types: [created, edited]
+  pull_request_review: # Review summaries
+    types: [submitted, edited]
+
+permissions: {}
+
+jobs:
+  notify:
+    name: Send ntfy notification
+    if: github.event.sender.login != github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Send
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+        # Everything about the event is read from its JSON file with jq, never pasted into the
+        # script, so text in an issue or comment can't run as a command.
+        run: |
+          if [ -z "$NTFY_TOPIC" ]; then
+            echo "::notice::No NTFY_TOPIC secret (a run for a PR from a fork has none), so nothing was sent."
+            exit 0
+          fi
+
+          jq -n \
+            --arg event "$GITHUB_EVENT_NAME" \
+            --arg topic "$NTFY_TOPIC" \
+            --slurpfile payload "$GITHUB_EVENT_PATH" '
+            $payload[0] as $e
+            | ($e.issue // $e.pull_request) as $item
+            | (if $e.issue.pull_request or $e.pull_request then "PR" else "issue" end) as $kind
+            | (if $e.action == "edited" then "edited" else "new" end) as $new
+            | ($e.sender.login) as $who
+            | def snippet: (. // "") | gsub("\\r"; "") | if length > 300 then .[:300] + "…" else . end;
+              if $event == "issues" then {
+                title: "New issue #\($item.number) by \($who)",
+                message: ($item.title + "\n\n" + ($item.body | snippet)),
+                click: $item.html_url
+              } elif $event == "pull_request_target" then {
+                title: "New PR #\($item.number) by \($who)",
+                message: ($item.title + "\n\n" + ($item.body | snippet)),
+                click: $item.html_url
+              } elif $event == "issue_comment" then {
+                title: "\(if $new == "new" then "New comment" else "Comment edited" end) on \($kind) #\($item.number) by \($who)",
+                message: ($item.title + "\n\n" + ($e.comment.body | snippet)),
+                click: $e.comment.html_url
+              } elif $event == "pull_request_review_comment" then {
+                title: "\(if $new == "new" then "New code comment" else "Code comment edited" end) on PR #\($item.number) by \($who)",
+                message: ($item.title + "\n\n" + ($e.comment.path // "") + "\n" + ($e.comment.body | snippet)),
+                click: $e.comment.html_url
+              } else {
+                title: "\(if $new == "new" then "Review" else "Review edited" end) on PR #\($item.number) by \($who): \($e.review.state | gsub("_"; " "))",
+                message: ($item.title + "\n\n" + ($e.review.body | snippet)),
+                click: $e.review.html_url
+              } end
+            | . + {
+                topic: $topic,
+                title: ("\($e.repository.name): " + .title),
+                priority: 3,
+                tags: ["github"]
+              }
+            ' > message.json
+
+          curl -sS --fail-with-body -X POST -H "Content-Type: application/json" \
+            --data @message.json https://ntfy.sh/
